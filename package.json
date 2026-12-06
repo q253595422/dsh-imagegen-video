@@ -55,7 +55,7 @@
     }
   },
   "dependencies": {
-    "@xyflow/react": "^12.12.1",
+    "@xyflow/react": "^13.0.3",
     "lucide-react": "^1.41.0",
     "three": "^0.187.0"
   },
