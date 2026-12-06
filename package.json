@@ -83,7 +83,7 @@
     "@deepseek-ai/dsh-system-prompt": "0.1.2-alpha.2",
     "@deepseek-ai/dsh-tools": "0.1.2-alpha.2",
     "@deepseek-ai/dsh-util-code-language": "0.2.1-rc.2",
-    "@deepseek-ai/dsh-util-workspace-path": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-util-workspace-path": "0.2.1-rc.5",
     "@deepseek-ai/schemastery": "^3.18.4",
     "@shikijs/langs": "^4.5.0",
     "@types/mdast": "^4.0.4",
