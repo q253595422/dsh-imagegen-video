@@ -170,6 +170,26 @@ const ENTRIES: Record<Exclude<VideoModelFamily, 'unknown'>, Omit<VideoCatalogEnt
     supportsSeed: false,
     requiresReference: false,
   },
+  // tela (github.com/sfumato-ai/tela): the LOCAL MiniMax-H3 dialect, named by
+  // its checkpoint suffix (`*.safetensors`). The shape mirrors the cloud
+  // family's capability list where reality agrees (modes minus `reference`,
+  // the six ratios) and narrows where it does not: one nominal tier, up to 30
+  // integer seconds, and a seed. Ratio is capability-listed for the picker but
+  // never sent upstream (the engine derives frame size from the reference and
+  // the duration), so a ratio pick is a hint, not a wire parameter.
+  tela: {
+    label: 'tela',
+    labelZh: 'MiniMax H3 本地',
+    known: true,
+    modes: ['text', 'image', 'keyframe'],
+    resolutions: ['720P'],
+    aspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'],
+    // 1-30 integer seconds measured on the local serve; expose the useful
+    // steps. A 30s clip (720 frames) renders in ~90 minutes on a 22GB card.
+    durations: [5, 10, 15, 20, 25, 30],
+    supportsSeed: true,
+    requiresReference: false,
+  },
   // 启航AIGC's aggregate gateway (Wan 3.0): the flat video endpoint takes
   // model / prompt / mode / duration / resolution / aspect_ratio / images at
   // the TOP level and answers a task id; polling is `GET /v1/tasks/{id}` and
@@ -312,6 +332,27 @@ export function describeVideoModel(model: string): VideoCatalogEntry {
   //    four; the cap is enforced when the body is built).
   // Durations are the upstream's real 1..15 seconds; the panel's 5/10 steps are
   // both inside that range, so the default list is kept.
+  // tela (github.com/sfumato-ai/tela) is a single-binary local engine that
+  // serves MiniMax-H3 checkpoints; on `tela serve` the model id IS the
+  // checkpoint file name (`minimax-h3-ref2va-int4.safetensors`), so routing
+  // goes by the extension, before the cloud branch. Measured against a local
+  // tela at :8765: it shares the CLOUD MiniMax-H3's endpoint paths and is its
+  // dialect opposite -- the submit takes an INTEGER `seconds` (no `duration`,
+  // no `resolution`; `size` only accepts `<W>x<H>`/`<float>mp`, so "720P" is a
+  // 400), references ride as data URIs in `input_reference` / `first_frame` +
+  // `last_frame` (there is NO /v1/media/uploads; bare paths are rejected),
+  // plus `seed` and `audio` (forced/generate/none -- tela synthesizes a
+  // soundtrack alongside the video). A `completed` poll carries no URL: the
+  // clip is served at GET /v1/videos/{id}/content, the done-content fallback.
+  // Local INT4 renders are SLOW (measured ~3 min for a 5s clip on a 22GB
+  // Turing card, ~90 min for 30s/720 frames) and there is no queue slot to
+  // wait for, so `reference` (multi-frame) is not offered until it is measured.
+  if (/\.safetensors$/i.test(id)) {
+    return {
+      family: 'tela',
+      ...ENTRIES.tela,
+    }
+  }
   if (/^minimax[-_.]?h3(?:$|[-_.])/i.test(id)) {
     return {
       family: 'minimax',

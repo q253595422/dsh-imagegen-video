@@ -252,6 +252,7 @@ export function registerAgentVideoTools(ctx: Context, runtime: ImageGenerationRu
       aspectRatio: typeof args.aspect_ratio === 'string' && args.aspect_ratio.trim() !== '' ? args.aspect_ratio.trim() : '16:9',
       resolution,
       seconds,
+      ...args.audio === 'forced' || args.audio === 'generate' || args.audio === 'none' ? { audio: args.audio } : {},
       ...frame === undefined ? {} : frame,
     }
   }
@@ -266,6 +267,7 @@ export function registerAgentVideoTools(ctx: Context, runtime: ImageGenerationRu
         aspect_ratio: { type: 'string', description: 'Aspect ratio such as 16:9, 9:16 or 1:1. Defaults to 16:9.' },
         resolution: { type: 'string', description: 'One of the tiers the chosen model accepts: usually 480P, 720P (default) or 1080P; MiniMax-H3 takes 768P only.' },
         seconds: { type: 'integer', description: 'Clip length in seconds. Defaults to 5.' },
+        audio: { type: 'string', description: 'Optional audio mode for providers that synthesize sound (tela / local MiniMax-H3): forced, generate or none. Omitted = provider default.' },
         wait_for_completion: { type: 'boolean', description: 'Wait for the finished clip and return its URL. Defaults to true; set false for background mode.' },
       },
       output: {
@@ -293,6 +295,7 @@ export function registerAgentVideoTools(ctx: Context, runtime: ImageGenerationRu
         aspect_ratio: { type: 'string', description: 'Aspect ratio such as 16:9, 9:16 or 1:1.' },
         resolution: { type: 'string', description: 'One of the tiers the chosen model accepts: usually 480P, 720P (default) or 1080P; MiniMax-H3 takes 768P only.' },
         seconds: { type: 'integer', description: 'Clip length in seconds. Defaults to 5.' },
+        audio: { type: 'string', description: 'Optional audio mode for providers that synthesize sound (tela / local MiniMax-H3): forced, generate or none. Omitted = provider default.' },
         wait_for_completion: { type: 'boolean', description: 'Wait for the finished clip and return its URL. Defaults to true.' },
       },
       output: {

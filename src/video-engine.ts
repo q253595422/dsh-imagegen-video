@@ -213,6 +213,12 @@ const POLL_POLICY: Record<string, { intervalMs: number; deadlineMs: number }> = 
   // to poll every 5-10s, so the shared cadence with a longer ceiling covers a
   // queue slot without hammering the status endpoint.
   minimax: { intervalMs: 5_000, deadlineMs: 30 * 60_000 },
+  // A local tela render starts immediately (no queue slot) but the GPU is the
+  // render farm: measured ~3 minutes for a 5s clip on a 22GB Turing card with
+  // the INT4 checkpoint, and ~90 minutes for 30s (720 frames). Poll slowly --
+  // the host is one machine, not a fleet -- and give a three-hour ceiling so
+  // a long clip is never declared dead while it is still rendering.
+  tela: { intervalMs: 20_000, deadlineMs: 180 * 60_000 },
   // 启航AIGC documents a 3s cadence and asks clients to keep polling for at
   // least an hour; Wan renders queue for minutes and a long clip can take
   // longer than the other families' ceilings.
@@ -1484,6 +1490,29 @@ function submitBody(
     if (entry.aspectRatios.includes(request.aspectRatio)) body.aspect_ratio = request.aspectRatio
     // A bare data URL in `image` (no `{ url }` wrapper, unlike xAI).
     if (references.primary !== undefined && entry.modes.includes('image')) body.image = dataUrlOf(references.primary)
+    return body
+  }
+
+  if (familyName === 'tela') {
+    // Measured against the local serve (see the catalog entry): integer
+    // `seconds`, references as data URIs, optional `seed`/`audio`. `size` and
+    // `resolution` are deliberately absent -- tela's `size` is only ever
+    // `<W>x<H>`/`<float>mp`, and leaving it unset lets the engine derive the
+    // frame size from the reference and the duration. The cloud family's
+    // upload leg is skipped entirely: tela reads a data URI directly.
+    const body: Record<string, unknown> = {
+      model: request.upstream ?? request.model,
+      prompt: request.prompt,
+      seconds,
+    }
+    if (request.audio === 'forced' || request.audio === 'generate' || request.audio === 'none') body.audio = request.audio
+    if (request.mode === 'keyframe') {
+      if (references.all[0] !== undefined) body.first_frame = dataUrlOf(references.all[0])
+      if (references.all[1] !== undefined) body.last_frame = dataUrlOf(references.all[1])
+    } else if (references.primary !== undefined) {
+      body.input_reference = dataUrlOf(references.primary)
+    }
+    if (entry.supportsSeed && request.seed !== undefined && Number.isFinite(request.seed)) body.seed = Math.round(request.seed)
     return body
   }
 

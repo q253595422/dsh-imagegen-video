@@ -888,6 +888,12 @@ export type VideoModelFamily =
   // every reference must be uploaded to a public HTTPS URL first -- the family
   // exists because that upload leg has no analogue in the generic shape.
   | 'minimax'
+  // tela (sfumato-ai/tela) serving MiniMax-H3 locally: same endpoint paths as
+  // the cloud MiniMax family, opposite wire dialect -- integer `seconds`,
+  // data-URI `input_reference`/`first_frame`/`last_frame` with no upload leg,
+  // `audio` modes, and a completed poll that carries no URL (the clip is
+  // fetched from GET /v1/videos/{id}/content).
+  | 'tela'
   // 启航AIGC's gateway: flat video parameters under `/v1/videos/generations`,
   // then `GET /v1/tasks/{id}` with `is_final` / `output_url`.
   | 'qihang'
@@ -1021,6 +1027,13 @@ export interface VideoGenerateRequest {
   upstream?: string
   /** Deterministic seed, when the provider accepts one. */
   seed?: number
+  /**
+   * Synthesized soundtrack mode, for providers that render audio alongside
+   * the video (tela / local MiniMax-H3): `forced` fails when the scene needs
+   * sound it cannot synthesize, `generate` renders sound with the clip,
+   * `none` forces silence. Absent means the provider's own default.
+   */
+  audio?: 'forced' | 'generate' | 'none'
   /** Optional canvas lineage metadata (which canvas started this video). */
   canvas?: CanvasVideoTaskMeta
   /**
