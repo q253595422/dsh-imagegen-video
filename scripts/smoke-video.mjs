@@ -338,6 +338,52 @@ await check('V1b2 xAI submits to /videos/generations and reads request_id + vide
   }
 })
 
+await check('V1b3 tela (local MiniMax-H3 engine): integer seconds, data-URI references, no uploads, /content download', async () => {
+  // Measured against `tela serve` running minimax-h3-ref2va-int4.safetensors:
+  // the model id IS the checkpoint name, so the `.safetensors` route must fire
+  // BEFORE the cloud `minimax-h3` name match (`minimax-h3-ref2va-...` starts
+  // with `minimax-h3` too, and the cloud dialect answers `unknown option
+  // 'duration'` / 404s the upload leg against a local tela -- measured).
+  // A `completed` poll carries no URL anywhere: the clip lives at
+  // GET /v1/videos/{id}/content (the done-content fallback).
+  const upstream = await startUpstream()
+  upstream.state.script = {
+    submit: { id: 'vid_tela_1', status: 'queued' },
+    polls: [
+      { status: 'in_progress', progress: 40 },
+      { status: 'completed', progress: 100 },
+    ],
+  }
+  try {
+    const result = await generateVideo(
+      { apiUrl: upstream.base, apiKey: 'local-no-auth' },
+      {
+        mode: 'image',
+        model: 'minimax-h3-ref2va-int4.safetensors',
+        prompt: 'a cat',
+        aspectRatio: '16:9',
+        resolution: '720P',
+        seconds: 30,
+        audio: 'generate',
+        image: 'data:image/png;base64,iVBORw0KGgo=',
+      },
+    )
+    assert.equal(result.videos[0].mime, 'video/mp4')
+    assert.equal(result.videos[0].bytes.length, MP4.length, 'the clip arrives through the /content fallback')
+    const body = upstream.state.submits[0].body
+    assert.equal(body.seconds, 30, 'seconds is an integer, not the generic string')
+    assert.ok(!('duration' in body), 'no duration: tela answers unknown option for it')
+    assert.ok(!('size' in body) && !('resolution' in body), 'no size/resolution: only <W>x<H> and <float>mp are valid there')
+    assert.match(body.input_reference, /^data:image\/png;base64,/, 'the reference rides as a data URI, not an uploaded URL')
+    assert.equal(body.audio, 'generate', 'the synthesized soundtrack mode is forwarded')
+    assert.equal(upstream.state.uploads.length, 0, 'no upload leg: tela has no /v1/media/uploads')
+    assert.equal(upstream.state.polls[0].id, 'vid_tela_1', 'the resource id is polled')
+    assert.equal(upstream.state.downloads[0].path, '/v1/videos/vid_tela_1/content', 'the clip is fetched from the content endpoint')
+  } finally {
+    await upstream.close()
+  }
+})
+
 await check('V1c wan2.2-t2v stays text-only and send standard resolution', async () => {
   const upstream = await startUpstream()
   upstream.state.script = {
