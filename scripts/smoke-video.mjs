@@ -696,6 +696,9 @@ await check('V1d keyframe and reference modes send family-correct fields', async
     assert.equal(keyframe.first_frame, png)
     assert.equal(keyframe.last_frame, png)
     assert.ok(!('images' in keyframe), 'keyframe mode must not also send a reference array')
+    // Issue #69: the upstream answers 400 to keyframe + aspect_ratio, because
+    // the output ratio follows the input frames.
+    assert.ok(!('aspect_ratio' in keyframe), 'keyframe mode must not send aspect_ratio')
 
     upstream.state.submits.length = 0
     await generateVideo(
@@ -706,6 +709,7 @@ await check('V1d keyframe and reference modes send family-correct fields', async
     const reference = upstream.state.submits[0].body
     assert.equal(reference.mode, 'reference')
     assert.deepEqual(reference.images, [png, png])
+    assert.equal(reference.aspect_ratio, '16:9', 'only keyframe drops aspect_ratio; reference keeps it')
   } finally {
     await upstream.close()
   }
