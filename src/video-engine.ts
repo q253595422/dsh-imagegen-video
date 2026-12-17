@@ -1370,7 +1370,10 @@ function submitBody(
       seconds: String(seconds),
       size: resolution,
     }
-    if (entry.aspectRatios.includes(request.aspectRatio)) body.aspect_ratio = request.aspectRatio
+    // keyframe is the one mode that must NOT carry `aspect_ratio`: the upstream
+    // answers `400 keyframe 模式不能设置 aspect_ratio` because the output ratio
+    // follows the input frames (issue #69).
+    if (request.mode !== 'keyframe' && entry.aspectRatios.includes(request.aspectRatio)) body.aspect_ratio = request.aspectRatio
     if (request.mode === 'keyframe') {
       if (references.all[0] !== undefined) body.first_frame = dataUrlOf(references.all[0])
       if (references.all[1] !== undefined) body.last_frame = dataUrlOf(references.all[1])
