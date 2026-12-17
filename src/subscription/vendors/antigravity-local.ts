@@ -456,6 +456,120 @@ function sleep(ms: number): Promise<void> {
 
 const LOCAL_TIMEOUT_MS = 300_000
 
+interface AntigravityRunFailure {
+  message: string
+  final: boolean
+}
+
+/** Read the reset timestamp Google puts in RESOURCE_EXHAUSTED error details. */
+function quotaResetTimestamp(details: unknown): string | undefined {
+  let payload = details
+  if (typeof payload === 'string') {
+    try {
+      payload = JSON.parse(payload) as unknown
+    } catch {
+      return undefined
+    }
+  }
+  if (payload === null || typeof payload !== 'object') return undefined
+  const error = (payload as { error?: unknown }).error
+  if (error === null || typeof error !== 'object') return undefined
+  const list = (error as { details?: unknown }).details
+  if (!Array.isArray(list)) return undefined
+  for (const entry of list) {
+    if (entry === null || typeof entry !== 'object') continue
+    const metadata = (entry as { metadata?: unknown }).metadata
+    if (metadata === null || typeof metadata !== 'object') continue
+    const stamp = (metadata as { quotaResetTimeStamp?: unknown }).quotaResetTimeStamp
+    if (typeof stamp === 'string' && stamp.length > 0) return stamp
+  }
+  return undefined
+}
+
+function planQuotaMessage(details: unknown): string | undefined {
+  const stamp = quotaResetTimestamp(details)
+  if (stamp === undefined) return undefined
+  const reset = new Date(stamp)
+  if (Number.isNaN(reset.getTime())) return undefined
+  const when = new Intl.DateTimeFormat('en-US', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  }).format(reset)
+  return `Your plan's baseline quota will refresh on ${when}. Request an upgrade from your Workspace administrator for higher limits and uninterrupted access.`
+}
+
+function normalizeAppError(message: string): string {
+  return message
+    .trim()
+    .replace(/^transport error \([^)]*\):\s*/i, '')
+    .replace(/\s+/g, ' ')
+    .slice(0, 1_000)
+}
+
+/** Turn an app error value (string or generated errorMessage object) into text. */
+function appErrorText(value: unknown): string {
+  if (typeof value === 'string') return normalizeAppError(value)
+  if (value === null || typeof value !== 'object') return ''
+  const record = value as Record<string, unknown>
+  const planMessage = planQuotaMessage(record.details)
+  if (planMessage !== undefined) return planMessage
+  for (const key of ['userErrorMessage', 'message', 'shortError', 'error']) {
+    const inner = record[key]
+    if (typeof inner === 'string' && inner.trim().length > 0) return normalizeAppError(inner)
+    if (inner !== null && typeof inner === 'object') {
+      const nested = appErrorText(inner)
+      if (nested.length > 0) return nested
+    }
+  }
+  return ''
+}
+
+/**
+ * Find an error carried by a StreamAgentStateUpdates update. The app reports
+ * quota/model failures in two places: the generator metadata `error` (often
+ * the first, transport-level message) and a CORTEX_STEP_TYPE_ERROR_MESSAGE
+ * step (the clean user-facing message). We wait briefly for the second form
+ * when only the first has arrived.
+ */
+function appRunFailure(update: unknown): AntigravityRunFailure | undefined {
+  if (update === null || typeof update !== 'object') return undefined
+  const main = (update as { mainTrajectoryUpdate?: unknown }).mainTrajectoryUpdate
+  if (main === null || typeof main !== 'object') return undefined
+  const mainRecord = main as Record<string, unknown>
+  const stepsUpdate = mainRecord.stepsUpdate
+  if (stepsUpdate !== null && typeof stepsUpdate === 'object') {
+    const steps = (stepsUpdate as { steps?: unknown }).steps
+    if (Array.isArray(steps)) {
+      for (const step of steps) {
+        if (step === null || typeof step !== 'object') continue
+        const errorMessage = (step as { errorMessage?: unknown }).errorMessage
+        if (errorMessage === undefined) continue
+        const message = appErrorText(errorMessage)
+        if (message.length > 0) return { message, final: true }
+      }
+    }
+  }
+  const metasUpdate = mainRecord.generatorMetadatasUpdate
+  if (metasUpdate !== null && typeof metasUpdate === 'object') {
+    const metas = (metasUpdate as { generatorMetadatas?: unknown }).generatorMetadatas
+    if (Array.isArray(metas)) {
+      for (const meta of metas) {
+        if (meta === null || typeof meta !== 'object') continue
+        const error = (meta as { error?: unknown }).error
+        if (error === undefined) continue
+        const message = appErrorText(error)
+        if (message.length > 0) return { message, final: false }
+      }
+    }
+  }
+  return undefined
+}
+
 /**
  * Generate through the running Antigravity app as a normal conversation.
  * Returns every image the app saved for this conversation. Throws a clear,
@@ -500,6 +614,9 @@ export async function antigravityLocalGenerateImage(options: {
     let sawRunning = false
     let idleSince = 0
     let streamError = ''
+    let runError = ''
+    let pendingError = ''
+    let pendingErrorAt = 0
     const conversation = await client.call('StartCascade', {
       source: 'CORTEX_TRAJECTORY_SOURCE_CASCADE_CLIENT',
       cascadeId,
@@ -518,8 +635,10 @@ export async function antigravityLocalGenerateImage(options: {
       disableRehydration: true,
       enableLatencyTelemetry: true,
     }, true, payload => {
-      const update = (payload as { update?: { conversationId?: string; status?: string } } | null)?.update
-      if (update === undefined || update.conversationId !== conversationId) return
+      const rawUpdate = (payload as { update?: unknown } | null)?.update
+      if (rawUpdate === undefined || rawUpdate === null || typeof rawUpdate !== 'object') return
+      const update = rawUpdate as { conversationId?: string; status?: string }
+      if (update.conversationId !== conversationId) return
       const status = typeof update.status === 'string' ? update.status : ''
       if (status === 'CASCADE_RUN_STATUS_RUNNING') {
         sawRunning = true
@@ -531,6 +650,16 @@ export async function antigravityLocalGenerateImage(options: {
         idleSince = 0
       }
       if (status.length > 0) lastStatus = status
+      const failure = appRunFailure(rawUpdate)
+      if (failure !== undefined) {
+        if (failure.final) {
+          runError = failure.message
+          pendingError = ''
+        } else if (runError.length === 0 && pendingError.length === 0) {
+          pendingError = failure.message
+          pendingErrorAt = Date.now()
+        }
+      }
     })
     streamCall.catch(error => { streamError = errorMessage(error) })
 
@@ -556,6 +685,10 @@ export async function antigravityLocalGenerateImage(options: {
     let imageSeenAt = 0
     while (Date.now() < deadline) {
       if (options.signal?.aborted === true) throw new Error('Antigravity 图片生成已取消')
+      // Surface the app's own error immediately: waiting for the timeout would
+      // leave the image workspace showing “Generating…” with no explanation.
+      if (runError.length > 0) throw new Error(runError)
+      if (pendingError.length > 0 && Date.now() - pendingErrorAt >= 1_200) throw new Error(pendingError)
       if (streamError.length > 0) throw new Error(streamError)
       images = collectTranscriptImages(conversationId, startedAt - 2_000)
       if (images.length > 0) {
@@ -574,6 +707,8 @@ export async function antigravityLocalGenerateImage(options: {
     }
     images = collectTranscriptImages(conversationId, startedAt - 2_000)
     if (images.length === 0) {
+      if (runError.length > 0) throw new Error(runError)
+      if (pendingError.length > 0) throw new Error(pendingError)
       if (Date.now() >= deadline) {
         throw new Error(`Antigravity 应用在超时前没有完成这次图片生成（最后状态：${lastStatus || '未知'}）。`)
       }
@@ -636,4 +771,3 @@ export async function launchAntigravityLocalApp(roots: string[], waitMs = 25_000
   }
   return undefined
 }
-
