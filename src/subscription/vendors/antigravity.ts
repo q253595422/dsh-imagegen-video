@@ -150,6 +150,19 @@ function antigravityInstallCandidates(): string[] {
     roots.push(path.join(home, rel))
   }
   roots.push('/opt/Antigravity-x64', '/usr/share/antigravity-x64')
+  // Windows: Electron per-user install under %LOCALAPPDATA%\Programs\Antigravity,
+  // plus all-users installs under Program Files.
+  const localAppData = (process.env.LOCALAPPDATA ?? '').trim()
+  if (localAppData !== '') {
+    for (const rel of ['Programs/Antigravity', 'Programs/Antigravity-x64', 'Programs/antigravity', 'Antigravity']) {
+      roots.push(path.join(localAppData, rel))
+    }
+  }
+  for (const envKey of ['ProgramFiles', 'ProgramFiles(x86)']) {
+    const base = (process.env[envKey] ?? '').trim()
+    if (base === '') continue
+    for (const rel of ['Antigravity', 'Antigravity-x64']) roots.push(path.join(base, rel))
+  }
   return roots
 }
 
@@ -197,7 +210,9 @@ function readAntigravityOAuthCreds(): DetectedAntigravityCreds {
   for (const dir of antigravityInstallCandidates()) {
     try {
       const asarPath = path.join(dir, 'resources', 'app.asar')
-      const lsPath = path.join(dir, 'resources', 'bin', 'language_server')
+      const lsPath = ['language_server', 'language_server.exe']
+        .map((name) => path.join(dir, 'resources', 'bin', name))
+        .find((candidate) => existsSync(candidate)) ?? ''
       if (clientId === '' && existsSync(asarPath)) {
         const text = readFileSync(asarPath).toString('latin1')
         const re = /clientId:\s*'([0-9A-Za-z_-]+\.apps\.googleusercontent\.com)'/g
@@ -213,7 +228,7 @@ function readAntigravityOAuthCreds(): DetectedAntigravityCreds {
         }
         if (clientId === '') clientId = fallbackId
       }
-      if (clientSecret === '' && existsSync(lsPath)) clientSecret = scanAntigravitySecret(lsPath)
+      if (clientSecret === '' && lsPath !== '') clientSecret = scanAntigravitySecret(lsPath)
       if (clientId !== '' && clientSecret !== '') break
     } catch {
       // Missing/permission-denied install dir: try the next candidate.
