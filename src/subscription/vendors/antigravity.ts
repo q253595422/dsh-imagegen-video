@@ -29,30 +29,34 @@ const SCOPE = [
   'https://www.googleapis.com/auth/userinfo.profile',
   'https://www.googleapis.com/auth/cclog',
   'https://www.googleapis.com/auth/experimentsandconfigs',
+  'https://www.googleapis.com/auth/aicode',
 ].join(' ')
 
 /** Antigravity OAuth is experimental and requires user-supplied client credentials. */
 export const ANTIGRAVITY_REDIRECT_URI = 'http://localhost:51121/oauth-callback'
 
 /**
- * Endpoint fallback order for generation, mirroring the reference (daily
- * sandbox first, then autopush, then prod).
+ * Endpoint fallback order for generation. The real Antigravity language
+ * server talks to daily-cloudcode-pa first; keep that endpoint ahead of the
+ * public production host so the request path matches the installed app.
  */
 export const ANTIGRAVITY_ENDPOINTS = [
+  'https://daily-cloudcode-pa.googleapis.com',
+  'https://cloudcode-pa.googleapis.com',
   'https://daily-cloudcode-pa.sandbox.googleapis.com',
   'https://autopush-cloudcode-pa.sandbox.googleapis.com',
-  'https://cloudcode-pa.googleapis.com',
 ] as const
 
-/** loadCodeAssist is best supported on prod; discovery tries prod first. */
+/** Project discovery follows the same endpoint order as the real client. */
 const LOAD_ENDPOINTS = [
+  'https://daily-cloudcode-pa.googleapis.com',
   'https://cloudcode-pa.googleapis.com',
   'https://daily-cloudcode-pa.sandbox.googleapis.com',
   'https://autopush-cloudcode-pa.sandbox.googleapis.com',
 ] as const
 
-/** The image model served through this channel: Nano Banana Pro. */
-export const ANTIGRAVITY_IMAGE_MODEL = 'gemini-3-pro-image'
+/** The image model the Antigravity account catalog exposes to this plugin. */
+export const ANTIGRAVITY_IMAGE_MODEL = 'gemini-3.1-flash-image'
 
 /**
  * Antigravity client version carried in the browser User-Agent. Google's
@@ -64,6 +68,8 @@ export const ANTIGRAVITY_IMAGE_MODEL = 'gemini-3-pro-image'
  * (same strategy as the reference implementation's version.js).
  */
 const ANTIGRAVITY_VERSION_FALLBACK = '2.0.6'
+/** Build CL carried in the language server's User-Agent. */
+const ANTIGRAVITY_CL = '1045694864'
 const VERSION_URL = 'https://antigravity-auto-updater-974169037036.us-central1.run.app'
 const CHANGELOG_URL = 'https://antigravity.google/changelog'
 const VERSION_FETCH_TIMEOUT_MS = 5_000
@@ -71,10 +77,31 @@ const CHANGELOG_SCAN_CHARS = 5_000
 const VERSION_REGEX = /\d+\.\d+\.\d+/
 
 let antigravityVersion: string | undefined
+let detectedAntigravityVersion: string | undefined
+
+/** Read the version of the locally installed Antigravity app (app.asar package.json). */
+function detectAntigravityVersion(): string | undefined {
+  if (detectedAntigravityVersion !== undefined) return detectedAntigravityVersion
+  for (const dir of antigravityInstallCandidates()) {
+    try {
+      const asarPath = path.join(dir, 'resources', 'app.asar')
+      if (!existsSync(asarPath)) continue
+      const text = readFileSync(asarPath).toString('latin1')
+      const m = text.match(/"name":\s*"antigravity"[\s\S]{0,200}?"version":\s*"(\d+\.\d+\.\d+)"/)
+      if (m?.[1] !== undefined) {
+        detectedAntigravityVersion = m[1]
+        return detectedAntigravityVersion
+      }
+    } catch {
+      // Missing/permission-denied install dir: try the next candidate.
+    }
+  }
+  return undefined
+}
 
 /** Current client version: the fetched one, or the fallback until fetched. */
 export function getAntigravityVersion(): string {
-  return antigravityVersion ?? ANTIGRAVITY_VERSION_FALLBACK
+  return antigravityVersion ?? detectAntigravityVersion() ?? ANTIGRAVITY_VERSION_FALLBACK
 }
 
 /** Test seam: pin the version so unit tests never depend on the network. */
@@ -85,6 +112,11 @@ export function setAntigravityVersionForTest(version: string | undefined): void 
 /** Fetch and cache the current version once; failures keep the fallback. */
 export async function initAntigravityVersion(): Promise<void> {
   if (antigravityVersion !== undefined) return
+  const local = detectAntigravityVersion()
+  if (local !== undefined) {
+    antigravityVersion = local
+    return
+  }
   const parsed = await fetchVersionText(VERSION_URL)
     ?? await fetchVersionText(CHANGELOG_URL, CHANGELOG_SCAN_CHARS)
   if (parsed !== undefined) antigravityVersion = parsed
@@ -265,32 +297,27 @@ export function antigravityAuthorizeUrl(cfg: AntigravityConfig, pkce: Pkce): str
   })
 }
 
-/**
- * Headers for project discovery (loadCodeAssist): the reference keeps the
- * plain SDK identity here, mirroring its project.js loadHeaders.
- */
-function loadHeaders(projectId: string): Record<string, string> {
-  const platform = process.platform === 'win32' ? 'WINDOWS' : process.platform === 'darwin' ? 'MACOS' : 'LINUX'
-  return {
-    'User-Agent': 'google-api-nodejs-client/9.15.1',
-    'X-Goog-Api-Client': 'google-cloud-sdk vscode_cloudshelleditor/0.1',
-    'Client-Metadata': JSON.stringify({ ideType: 'ANTIGRAVITY', platform, pluginType: 'GEMINI', ...(projectId.length > 0 ? { duetProject: projectId } : {}) }),
-  }
+function antigravityOsType(): string {
+  if (process.platform === 'win32') return 'windows'
+  if (process.platform === 'darwin') return 'darwin'
+  return 'linux'
+}
+
+function antigravityArch(): string {
+  return process.arch === 'arm64' ? 'arm64' : 'amd64'
 }
 
 /**
- * Headers for content requests (image generation): the full Electron
- * browser User-Agent with the Antigravity client version, matching the
- * official IDE. This is the identity the license check keys on — the plain
- * SDK UA here is what produced 403 #3501 on personal accounts.
+ * The language server identifies itself with this exact Go-style client
+ * User-Agent (`antigravity/hub/<version> (aidev_client; ...)`) and the
+ * consumer account-track header. The public Antigravity API routes image
+ * requests using this identity; browser/Electron UAs and the Google API
+ * client metadata headers do not match the real app.
  */
-function contentHeaders(projectId: string): Record<string, string> {
-  const uaPlatform = process.platform === 'darwin' ? 'Macintosh; Intel Mac OS X 10_15_7' : 'Windows NT 10.0; Win64; x64'
-  const platform = process.platform === 'win32' ? 'WINDOWS' : process.platform === 'darwin' ? 'MACOS' : 'LINUX'
+function antigravityHeaders(): Record<string, string> {
   return {
-    'User-Agent': `Mozilla/5.0 (${uaPlatform}) AppleWebKit/537.36 (KHTML, like Gecko) Antigravity/${getAntigravityVersion()} Chrome/138.0.7204.235 Electron/37.3.1 Safari/537.36`,
-    'X-Goog-Api-Client': 'google-cloud-sdk vscode_cloudshelleditor/0.1',
-    'Client-Metadata': JSON.stringify({ ideType: 'ANTIGRAVITY', platform, pluginType: 'GEMINI', ...(projectId.length > 0 ? { duetProject: projectId } : {}) }),
+    'User-Agent': `antigravity/hub/${getAntigravityVersion()} (aidev_client; os_type=${antigravityOsType()}; arch=${antigravityArch()}; cl=${ANTIGRAVITY_CL}; datacollection_opt_in=false; telemetry_force_disabled=true)`,
+    'X-Aicode-Account-Track': 'consumer',
   }
 }
 
@@ -360,12 +387,12 @@ export async function antigravityRefresh(blob: SubscriptionBlob): Promise<Subscr
  * Returns '' only when every endpoint fails, letting generate() throw then.
  */
 export async function antigravityResolveProject(blob: SubscriptionBlob): Promise<string> {
-  const metadata = { ideType: 'ANTIGRAVITY', platform: platformOf(), pluginType: 'GEMINI' }
+  const metadata = { ideType: 'ANTIGRAVITY' }
   for (const base of LOAD_ENDPOINTS) {
     try {
       const response = await fetch(`${base}/v1internal:loadCodeAssist`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${blob.accessToken}`, ...loadHeaders('') },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${blob.accessToken}`, ...antigravityHeaders() },
         body: JSON.stringify({ metadata }),
         signal: AbortSignal.timeout(25_000),
       })
@@ -382,12 +409,6 @@ export async function antigravityResolveProject(blob: SubscriptionBlob): Promise
     }
   }
   return DEFAULT_PROJECT_ID
-}
-
-function platformOf(): string {
-  if (process.platform === 'win32') return 'WINDOWS'
-  if (process.platform === 'darwin') return 'MACOS'
-  return 'LINUX'
 }
 
 /**
@@ -469,7 +490,7 @@ export async function antigravityGenerateImage(options: {
       const response = await fetch(url, {
         method: 'POST',
         headers: {
-          ...contentHeaders(options.projectId),
+          ...antigravityHeaders(),
           Authorization: `Bearer ${options.blob.accessToken}`,
           'Content-Type': 'application/json',
           Accept: 'text/event-stream',
