@@ -5,6 +5,15 @@ Attribution for third-party code is in [NOTICE](./NOTICE).
 
 ## Releases
 
+### 1.36.0 — 画布引擎升到 @xyflow/react 13，agnes 关键帧模式不再误发 aspect_ratio
+
+没有新面板、没有新协议。运行时依赖有大版本变化，所以按次版本号发。
+
+- **修复 agnes 关键帧模式误发 `aspect_ratio`**（#69，PR #73）：`src/video-engine.ts` 只在 `request.mode !== 'keyframe'` 时发送该字段，其他模式不变，`smoke-video.mjs` 补了断言。
+- **`@xyflow/react ^12.12.1 → ^13.1.0`**（PR #74）：去掉 v13 已移除的 `colorMode="system"`；用 CSS 修掉 v13 默认铺一层 `#141414` 导致系统暗色泄漏到浅色宿主的问题；构建时展开其样式表的 `@layer`，让 jsdom 冒烟套件能解析。
+- **文档**：README 补充 Google 订阅登录需要的环境变量和账号风险（#75，登录本身未改）；赞助位只保留清衍 API，换新加群二维码。
+- **验证**：typecheck、build、完整 `pnpm test` 通过；构建产物已装进本机桌面 profile 由维护者验证。
+
 ### 1.35.1 — 构建工具链换到 TypeScript 7，上传路径的字节更严格
 
 这一版没有新功能，也没有新协议。发出去的原因是：v1.35.0 之后主干上的改动会实际进入 tgz，而那批改动还没以发布产物交付过一次。
