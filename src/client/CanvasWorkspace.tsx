@@ -7622,7 +7622,6 @@ export function CanvasWorkspace(props: CanvasWorkspaceProps): React.JSX.Element 
                 zoomOnPinch={false}
                 deleteKeyCode={null}
                 proOptions={{ hideAttribution: true }}
-                colorMode="system"
               />
             </CanvasFlowProvider>
           </ReactFlowProvider>
