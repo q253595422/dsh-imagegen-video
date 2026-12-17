@@ -60,9 +60,16 @@ import {
   antigravityConfig,
   antigravityExchangeCode,
   antigravityGenerateImage,
+  antigravityInstallCandidates,
   antigravityRefresh,
   antigravityResolveProject,
 } from './vendors/antigravity.js'
+import {
+  antigravityLocalGenerateImage,
+  antigravityLocalUser,
+  findAntigravityLocalSession,
+  launchAntigravityLocalApp,
+} from './vendors/antigravity-local.js'
 import { SUBSCRIPTION_PROVIDER_DISPLAY_NAMES, type SubscriptionProvider } from '../protocol.ts'
 
 /** Vendor ids used by the credential refs and the wire calls. */
@@ -161,6 +168,10 @@ export class SubscriptionManager {
 
   /** Login status for the settings card; never throws. */
   async loginStatus(vendor: SubscriptionVendor): Promise<SubscriptionLoginStatus> {
+    if (vendor === 'antigravity') {
+      const local = await antigravityLocalUser()
+      if (local !== undefined) return { state: 'logged-in', email: local.email }
+    }
     const blob = await this.readBlob(vendor)
     if (blob === undefined) return { state: 'logged-out' }
     return { state: 'logged-in', email: blob.email }
@@ -172,6 +183,21 @@ export class SubscriptionManager {
    * browser to open. Completion lands in the loopback callback.
    */
   async beginLogin(vendor: SubscriptionVendor): Promise<{ url: string; code?: string; expiresInSeconds?: number }> {
+    if (vendor === 'antigravity') {
+      // Prefer the real desktop app: clicking Login may start the installed
+      // Antigravity, and signing in there is enough for the plugin to work.
+      let local = findAntigravityLocalSession()
+      if (local === undefined) local = await launchAntigravityLocalApp(antigravityInstallCandidates())
+      if (local !== undefined) {
+        const user = await antigravityLocalUser(local)
+        if (user !== undefined) {
+          this.loginErrors.delete('antigravity')
+          return { url: local.uiUrl }
+        }
+        this.loginErrors.set('antigravity', 'Antigravity 已启动，请在 Antigravity 窗口中登录 Google 账号。')
+        return { url: local.uiUrl }
+      }
+    }
     if (vendor === 'grok') {
       const device = await grokBeginDeviceLogin()
       this.loginErrors.delete('grok')
@@ -263,6 +289,12 @@ export class SubscriptionManager {
 
   /** Sign out: clear the blob and the caches. No other setting changes. */
   async logout(vendor: SubscriptionVendor): Promise<void> {
+    if (vendor === 'antigravity') {
+      const local = await antigravityLocalUser()
+      if (local !== undefined) {
+        throw new Error('Antigravity 正在使用桌面应用的登录会话，请在 Antigravity 应用中退出登录。')
+      }
+    }
     await this.credentials().unset(subscriptionOauthRef(vendor))
     this.loginErrors.delete(vendor)
     this.blobCache.delete(vendor)
@@ -314,13 +346,34 @@ export class SubscriptionManager {
     signal?: AbortSignal
   }): Promise<Array<{ b64_json: string; revisedPrompt?: string }>> {
     const { vendor, prompt } = options
-    const session = await this.ensureFresh(vendor)
     const text = prompt.trim()
     if (text.length === 0) throw new Error('prompt must be a non-empty string')
     const references = options.referenceImages ?? []
     if (references.length > SUBSCRIPTION_MAX_REFERENCE_IMAGES) {
       throw new Error(`订阅生图最多支持 ${String(SUBSCRIPTION_MAX_REFERENCE_IMAGES)} 张参考图，当前 ${String(references.length)} 张`)
     }
+
+    // If the Antigravity desktop app is running and signed in, generate
+    // through its own language server as a real conversation. This is the
+    // app's own account, model and image pipeline; no forged OAuth headers.
+    if (vendor === 'antigravity') {
+      const local = findAntigravityLocalSession()
+      if (local !== undefined) {
+        const localUser = await antigravityLocalUser(local)
+        if (localUser !== undefined) {
+          const aspectRatio = antigravityAspectRatioOf(options.size)
+          const images = await antigravityLocalGenerateImage({
+            prompt: text,
+            ...(aspectRatio !== undefined ? { aspectRatio } : {}),
+            ...(references.length > 0 ? { referenceImages: references } : {}),
+            ...(options.signal !== undefined ? { signal: options.signal } : {}),
+          })
+          return images.map(image => ({ b64_json: Buffer.from(image.data).toString('base64') }))
+        }
+      }
+    }
+
+    const session = await this.ensureFresh(vendor)
 
     if (vendor === 'openrouter') {
       const response = await fetch(OPENROUTER_IMAGE_URL, {

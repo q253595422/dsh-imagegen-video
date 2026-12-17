@@ -167,7 +167,7 @@ interface DetectedAntigravityCreds {
 let antigravityCredsCache: DetectedAntigravityCreds | undefined
 
 /** Candidate install roots for a local Google Antigravity desktop app. */
-function antigravityInstallCandidates(): string[] {
+export function antigravityInstallCandidates(): string[] {
   const roots: string[] = []
   const envDir = (process.env.ANTIGRAVITY_HOME ?? process.env.ANTIGRAVITY_DIR ?? '').trim()
   if (envDir !== '') roots.push(envDir)
