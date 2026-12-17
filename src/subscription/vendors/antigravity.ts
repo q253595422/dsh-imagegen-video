@@ -15,6 +15,9 @@
  * same way Codex CLI's and grok-cli's are.
  */
 import { randomUUID } from 'node:crypto'
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
+import path from 'node:path'
 import { buildAuthorizeUrl, formTokenRequest, type Pkce } from '../oauth.js'
 import type { SubscriptionBlob } from '../blob.js'
 
@@ -124,11 +127,112 @@ export interface AntigravityConfig {
   redirectUri: string
 }
 
+interface DetectedAntigravityCreds {
+  clientId: string
+  clientSecret: string
+}
+
+let antigravityCredsCache: DetectedAntigravityCreds | undefined
+
+/** Candidate install roots for a local Google Antigravity desktop app. */
+function antigravityInstallCandidates(): string[] {
+  const roots: string[] = []
+  const envDir = (process.env.ANTIGRAVITY_HOME ?? process.env.ANTIGRAVITY_DIR ?? '').trim()
+  if (envDir !== '') roots.push(envDir)
+  const home = homedir()
+  for (const rel of [
+    'Desktop/Antigravity-x64',
+    'Desktop/antigravity-x64',
+    'Applications/Antigravity-x64',
+    'Desktop/Antigravity',
+    'Applications/Antigravity',
+  ]) {
+    roots.push(path.join(home, rel))
+  }
+  roots.push('/opt/Antigravity-x64', '/usr/share/antigravity-x64')
+  return roots
+}
+
+/**
+ * Find the GOCSPX secret the Antigravity language server ships for cloudcode-pa.
+ * The binary is ~250 MB, so it is streamed in 4 MB chunks with a small overlap
+ * instead of reading the whole file into memory.
+ */
+function scanAntigravitySecret(binPath: string): string {
+  const fd = openSync(binPath, 'r')
+  try {
+    const chunkSize = 4 * 1024 * 1024
+    const overlap = 256
+    const buf = Buffer.alloc(chunkSize + overlap)
+    const size = statSync(binPath).size
+    let pos = 0
+    let carry = 0
+    while (pos < size) {
+      const n = readSync(fd, buf, carry, chunkSize, pos)
+      if (n <= 0) break
+      const text = buf.subarray(0, carry + n).toString('latin1')
+      const m = text.match(/GOCSPX-[A-Za-z0-9_-]{20,}(?=cloudcode-pa)/)
+      if (m) return m[0]
+      const keep = Math.min(overlap, carry + n)
+      buf.copy(buf, 0, carry + n - keep, carry + n)
+      carry = keep
+      pos += n
+    }
+  } finally {
+    closeSync(fd)
+  }
+  return ''
+}
+
+/**
+ * Read the Antigravity OAuth client id/secret from an installed Antigravity
+ * app: the id comes from the client configured with the `auth/aicode` scope in
+ * resources/app.asar, the secret from the matching `cloudcode-pa` entry in
+ * resources/bin/language_server.
+ */
+function readAntigravityOAuthCreds(): DetectedAntigravityCreds {
+  if (antigravityCredsCache !== undefined) return antigravityCredsCache
+  let clientId = ''
+  let clientSecret = ''
+  for (const dir of antigravityInstallCandidates()) {
+    try {
+      const asarPath = path.join(dir, 'resources', 'app.asar')
+      const lsPath = path.join(dir, 'resources', 'bin', 'language_server')
+      if (clientId === '' && existsSync(asarPath)) {
+        const text = readFileSync(asarPath).toString('latin1')
+        const re = /clientId:\s*'([0-9A-Za-z_-]+\.apps\.googleusercontent\.com)'/g
+        let m: RegExpExecArray | null
+        let fallbackId = ''
+        while ((m = re.exec(text)) !== null) {
+          if (fallbackId === '') fallbackId = m[1]
+          const block = text.slice(m.index, m.index + 2000)
+          if (block.includes('auth/aicode')) {
+            clientId = m[1]
+            break
+          }
+        }
+        if (clientId === '') clientId = fallbackId
+      }
+      if (clientSecret === '' && existsSync(lsPath)) clientSecret = scanAntigravitySecret(lsPath)
+      if (clientId !== '' && clientSecret !== '') break
+    } catch {
+      // Missing/permission-denied install dir: try the next candidate.
+    }
+  }
+  if (clientId !== '' && clientSecret !== '') antigravityCredsCache = { clientId, clientSecret }
+  return { clientId, clientSecret }
+}
+
 export function antigravityConfig(): AntigravityConfig {
-  const clientId = process.env.ANTIGRAVITY_CLIENT_ID?.trim() ?? ''
-  const clientSecret = process.env.ANTIGRAVITY_CLIENT_SECRET?.trim() ?? ''
+  let clientId = process.env.ANTIGRAVITY_CLIENT_ID?.trim() ?? ''
+  let clientSecret = process.env.ANTIGRAVITY_CLIENT_SECRET?.trim() ?? ''
   if (clientId === '' || clientSecret === '') {
-    throw new Error('Google 实验订阅需要设置 ANTIGRAVITY_CLIENT_ID 和 ANTIGRAVITY_CLIENT_SECRET 环境变量')
+    const detected = readAntigravityOAuthCreds()
+    if (clientId === '') clientId = detected.clientId
+    if (clientSecret === '') clientSecret = detected.clientSecret
+  }
+  if (clientId === '' || clientSecret === '') {
+    throw new Error('Google 实验订阅需要设置 ANTIGRAVITY_CLIENT_ID 和 ANTIGRAVITY_CLIENT_SECRET 环境变量，或安装 Antigravity（会自动读取其 OAuth 凭据）')
   }
   return { clientId, clientSecret, redirectUri: ANTIGRAVITY_REDIRECT_URI }
 }
