@@ -1391,7 +1391,8 @@ async function imagineArtSubmitBody(
     // Seedance on ImagineArt takes whole seconds inside 4-30; clamp like
     // the Ark family instead of forwarding a guaranteed rejection.
     duration: Math.min(30, Math.max(4, Math.round(seconds))),
-    resolution,
+    // ImagineArt's enum is lowercase (`720p`); the catalog tiers are not.
+    resolution: resolution.toLowerCase(),
   }
   if (entry.aspectRatios.includes(request.aspectRatio)) input.aspect_ratio = request.aspectRatio
   let wireModel = model

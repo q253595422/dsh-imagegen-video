@@ -234,7 +234,7 @@ const videoBase = { mode: 'text', model: 'seedance-2.5', prompt: '一只猫奔�
   assert.equal(submit.init.headers.authorization, 'Bearer ' + upstream.apiKey)
   assert.deepEqual(JSON.parse(submit.init.body), {
     model: 'seedance-2.5',
-    input: { prompt: '一只猫奔跑', duration: 5, resolution: '720P', aspect_ratio: '16:9' },
+    input: { prompt: '一只猫奔跑', duration: 5, resolution: '720p', aspect_ratio: '16:9' },
   })
   assert.ok(calls.some(call => call.url === `${BASE_URL}/generations/gen-1/status`), 'polls the shared generation reader')
   assert.equal(result.videos[0].bytes.length, mp4Bytes.length)
@@ -259,7 +259,7 @@ const videoBase = { mode: 'text', model: 'seedance-2.5', prompt: '一只猫奔�
   assert.equal(body.input.image_url, 'https://asset.imagine.art/processed/asset-1')
   assert.equal(body.input.end_image_url, 'https://asset.imagine.art/processed/asset-2')
   assert.equal(body.input.duration, 10)
-  assert.equal(body.input.resolution, '1080P')
+  assert.equal(body.input.resolution, '1080p')
   assert.equal(result.videos[0].bytes.length, mp4Bytes.length)
 
   // 单帧图生视频同样走 -frames，但不带 end_image_url。

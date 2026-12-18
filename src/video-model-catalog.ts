@@ -199,7 +199,7 @@ const ENTRIES: Record<Exclude<VideoModelFamily, 'unknown'>, Omit<VideoCatalogEnt
     known: true,
     modes: ['text', 'image', 'keyframe'],
     resolutions: ['480P', '720P', '1080P'],
-    aspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
+    aspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'],
     durations: [5, 10, 15],
     supportsSeed: false,
     requiresReference: false,
