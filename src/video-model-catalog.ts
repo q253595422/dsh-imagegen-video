@@ -185,6 +185,25 @@ const ENTRIES: Record<Exclude<VideoModelFamily, 'unknown'>, Omit<VideoCatalogEnt
     supportsSeed: false,
     requiresReference: false,
   },
+  // ImagineArt's Seedance line (platform.imagine.art/docs): submit
+  // `POST /video/generate` with `{ model, input }`, poll
+  // `GET /generations/{id}/status`, clip at `data.videos[0].url`. Frames
+  // must be public HTTPS URLs, so references upload through the assets
+  // endpoint first, and a frame-bearing request runs the matching
+  // `-frames` model variant. The `-references` variant is deliberately
+  // not offered: its input shape is not wired here, so `reference` mode
+  // stays off rather than sending a body the provider would reject.
+  imagineart: {
+    label: 'ImagineArt',
+    labelZh: 'ImagineArt 视频',
+    known: true,
+    modes: ['text', 'image', 'keyframe'],
+    resolutions: ['480P', '720P', '1080P'],
+    aspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
+    durations: [5, 10, 15],
+    supportsSeed: false,
+    requiresReference: false,
+  },
 }
 
 /**
@@ -246,6 +265,20 @@ export function describeVideoModel(model: string): VideoCatalogEntry {
   // matches that regex too, and the generic family posts to `/videos`, which
   // xAI answers with 404 (it serves `/videos/generations`).
   if (/^grok-imagine-video/i.test(id)) return { family: 'xai', ...ENTRIES.xai }
+  // ImagineArt's Seedance ids carry a DOTTED version (`seedance-2.5`,
+  // `seedance-2.0-fast-frames`); Ark's are dashed (`doubao-seedance-2-0-…`,
+  // gateway alias `seedance-2-0`). The dot is the only thing separating
+  // two unrelated submit contracts, so this branch must run before the
+  // Ark one, whose pattern would otherwise claim the dotted ids too.
+  // Only the base and `-frames` spellings are wired; `-references` falls
+  // through to the Ark branch rather than being sent a frames body.
+  if (/^seedance-\d+\.\d+(?:-(?:fast|mini|flash))?(?:-frames)?$/i.test(id)) {
+    const base = ENTRIES.imagineart
+    const light = /-(?:fast|mini)(?:-frames)?$/i.test(id)
+    return light
+      ? { family: 'imagineart', ...base, resolutions: ['480P', '720P'] }
+      : { family: 'imagineart', ...base }
+  }
   if (isArkSeedanceVideoModel(id)) {
     // `reference` takes several reference images, which Seedance 2.x supports
     // and 1.0 does not. Offering it on a 1.0 id would send a body the provider

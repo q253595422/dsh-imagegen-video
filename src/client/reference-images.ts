@@ -42,6 +42,8 @@ export function editReferenceLimit(model: string, channel?: ReferenceLimitChanne
     let modelScope = false
     try { modelScope = new URL(channel?.apiUrl ?? '').hostname.toLowerCase() === 'api-inference.modelscope.cn' } catch { /* ordinary base URL */ }
     if ((family === 'qwen' && !modelScope) || family === 'minimax') return 1
+    // imagineart-2.0-edit takes at most three reference images.
+    if (family === 'imagineart') return 3
   }
   if (isCloseAiChannel(channel)) {
     // The gateway's hard ceiling is 20; the switch pins our safe default (5)

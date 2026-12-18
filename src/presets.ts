@@ -176,6 +176,21 @@ export const IMAGE_PRESETS: PresetProvider[] = [
     ],
   },
   {
+    id: 'imagineart',
+    name: 'ImagineArt 官方',
+    apiUrl: 'https://api.imagine.art/v1',
+    link: 'https://platform.imagine.art/docs',
+    hint: 'ImagineArt 官方异步接口：生图 imagineart-2.0（图生图自动切换 imagineart-2.0-edit，参考图最多 3 张）与 1.5 Pro；生视频 seedance-2.5（带帧图时自动切换 seedance-2.5-frames 首尾帧）。提交 POST /image/generate 或 /video/generate，轮询 GET /generations/{id}/status；本地参考图会先上传到素材接口换取公网地址。',
+    models: [
+      { alias: 'imagineart-2.0', id: 'imagineart-2.0' },
+      { alias: 'imagineart-2.0-edit', id: 'imagineart-2.0-edit' },
+      { alias: 'imagineart-1.5-pro', id: 'imagineart-1.5-pro' },
+    ],
+    videoModels: [
+      { alias: 'seedance-2.5', id: 'seedance-2.5' },
+    ],
+  },
+  {
     id: 'snapgen',
     name: 'snapgen.ai',
     apiUrl: 'https://api.snapgen.ai',

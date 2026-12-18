@@ -14,6 +14,7 @@ import { clampGifFrameCount, clampGifFrameDurationMs, modelFamily, promptCharLim
 import { bodyByteLength, excerptOf, networkErrorFields, readResponseExcerpt, readResponseText, recordDiagnostic, type DiagnosticPhase } from './diagnostics-store.ts'
 import { recordSignal } from './signal-store.ts'
 import { googleNativeUrl } from './prompt-enhancer.ts'
+import { imagineArtData, uploadImagineArtImage } from './imagineart.ts'
 import { diagnoseNonJsonBody } from './upstream-diagnosis.ts'
 
 /** The upstream credentials the panel's settings card configures. */
@@ -128,6 +129,21 @@ const AGNES_TIERS: Readonly<Record<string, string>> = {
 
 /** Aspect ratios the Agnes image API documents. */
 const AGNES_RATIOS = new Set(['1:1', '3:4', '4:3', '16:9', '9:16', '2:3', '3:2', '21:9'])
+
+/** Whether the model is an ImagineArt image model (`imagineart-2.0`, …).
+ *  ImagineArt speaks its own async contract (submit `POST /image/generate`,
+ *  poll `GET /generations/{id}/status`), not the OpenAI Images API, and
+ *  rejects any input field the model does not declare. */
+function isImagineArtImage(model: string): boolean {
+  return modelFamily(model) === 'imagineart'
+}
+
+/** Aspect ratios ImagineArt 2.0 documents; the 1.5 line drops 21:9 / 4:5 / 5:4. */
+const IMAGINEART_RATIOS = new Set(['1:1', '9:16', '16:9', '4:3', '3:4', '2:3', '3:2', '21:9', '4:5', '5:4'])
+const IMAGINEART_15_RATIOS = new Set(['1:1', '9:16', '16:9', '4:3', '3:4', '2:3', '3:2', '1:3', '3:1'])
+
+/** Reference ceiling of `imagineart-2.0-edit`. */
+const IMAGINEART_MAX_REFERENCES = 3
 
 /** Whether the model uses the official Zhipu image-generation contract. */
 function isZhipuImage(model: string): boolean {
@@ -2039,6 +2055,219 @@ async function generateQwenDrawImages(
 }
 
 /**
+ * ImagineArt image generation (native async contract): submit
+ * `POST {base}/image/generate` with a `{ model, input }` envelope, poll
+ * `GET {base}/generations/{id}/status`, download `data.images[0].url`.
+ * Only the inputs the model declares may be sent — an unknown field is a
+ * 400 — so the body is exactly `prompt`, an optional `aspect_ratio`, and
+ * `image_urls` on the edit model. Editing is a separate model id
+ * (`imagineart-2.0-edit`), so an edit request on the base model switches
+ * ids instead of adding a mode flag, and its references upload through
+ * the assets endpoint first because `image_urls` takes public URLs only.
+ * One generation yields one image; the requested count is satisfied with
+ * parallel submissions, like the chat-completions path.
+ */
+async function generateImagineArtImages(
+  baseUrl: string,
+  upstream: UpstreamConfig,
+  request: GenerateRequest,
+  options: { signal?: AbortSignal },
+): Promise<GenerateResult> {
+  const model = wireModel(request)
+  const promptLimit = promptCharLimit(model)
+  if (promptLimit !== null && request.prompt.length > promptLimit) {
+    throw new ImageGenError(`ImagineArt 要求提示词不超过 ${promptLimit} 字符（当前 ${request.prompt.length}），请精简后重试`, 'prompt-too-long')
+  }
+  const editModel = model.toLowerCase().endsWith('-edit')
+  let wire = model
+  const input: Record<string, unknown> = { prompt: request.prompt }
+  const ratio = request.size.trim()
+  if (ratio !== '' && ratio !== 'auto') {
+    const ratios = /^imagineart-1\.5/i.test(model) ? IMAGINEART_15_RATIOS : IMAGINEART_RATIOS
+    if (!ratios.has(ratio)) {
+      throw new ImageGenError(`ImagineArt ${model} 不支持 ${ratio} 宽高比，可选：${Array.from(ratios).join(' / ')}`, 'size-unsupported')
+    }
+    input.aspect_ratio = ratio
+  }
+  if (request.mode === 'edit') {
+    if (!editModel && model.toLowerCase() !== 'imagineart-2.0') {
+      throw new ImageGenError(`ImagineArt ${model} 不支持图生图，请改用 imagineart-2.0（编辑时自动切换到 imagineart-2.0-edit）`, 'edit-unsupported')
+    }
+    const references = [request.image, ...(request.images ?? [])]
+      .filter((image): image is string => typeof image === 'string' && image !== '')
+    if (references.length === 0) {
+      throw new ImageGenError('图生图需要上传参考图片', 'edit-image-missing')
+    }
+    if (references.length > IMAGINEART_MAX_REFERENCES) {
+      throw new ImageGenError(`ImagineArt 图生图最多支持 ${IMAGINEART_MAX_REFERENCES} 张参考图，本次是 ${references.length} 张`, 'edit-image-too-many')
+    }
+    const decoded = references.map(image => {
+      const parsed = parseDataUrl(image)
+      if (parsed === undefined) throw new ImageGenError('参考图片格式无效', 'edit-image-invalid')
+      if (Buffer.from(parsed.base64, 'base64').byteLength > MAX_EDIT_IMAGE_BYTES) {
+        throw new ImageGenError('参考图片超过 10MB 上限', 'edit-image-too-large')
+      }
+      return parsed
+    })
+    wire = editModel ? model : `${model}-edit`
+    try {
+      input.image_urls = await Promise.all(
+        decoded.map(reference => uploadImagineArtImage(baseUrl, upstream.apiKey, reference, options.signal)),
+      )
+    } catch (error) {
+      if (options.signal?.aborted === true) throw new ImageGenError('任务已取消', 'cancelled')
+      throw new ImageGenError(error instanceof Error ? error.message : 'ImagineArt 参考图片上传失败', 'edit-image-upload-failed')
+    }
+  } else if (editModel) {
+    throw new ImageGenError(`ImagineArt ${model} 需要参考图片，请切换到图生图模式或改用 imagineart-2.0`, 'edit-image-missing')
+  }
+
+  const body = JSON.stringify({ model: wire, input })
+  const count = effectiveCount(request)
+  const batches = await Promise.all(Array.from({ length: count }, async () => {
+    const submitUrl = `${baseUrl}/image/generate`
+    const context = attemptContext(upstream, request, 'generate', submitUrl, 'POST', body, Date.now())
+    const budget = requestSignal(options.signal, UPSTREAM_TIMEOUT_MS)
+    try {
+      let response: Response
+      try {
+        response = await fetch(submitUrl, {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${upstream.apiKey}`,
+            'content-type': 'application/json',
+          },
+          body,
+          signal: budget.signal,
+        })
+      } catch (error) {
+        const network = networkErrorFields(error)
+        const failure = isBudgetTimeout(error)
+          ? new ImageGenError('ImagineArt 提交超时（240 秒）', 'upstream-timeout')
+          : options.signal?.aborted === true
+            ? new ImageGenError('任务已取消', 'cancelled')
+            : new ImageGenError(
+              `无法连接 ImagineArt：${network.detail}${network.errorCode === undefined ? '' : ` [${network.errorCode}]`} · 请求地址 ${displayUrl(submitUrl)}`,
+              'upstream-unreachable',
+            )
+        recordFailure(context, failure)
+        throw failure
+      }
+      const responseText = await readResponseText(response)
+      let payload: unknown
+      try {
+        payload = JSON.parse(responseText)
+      } catch (error) {
+        const failure = isBudgetTimeout(error)
+          ? new ImageGenError('ImagineArt 提交超时（240 秒）', 'upstream-timeout')
+          : options.signal?.aborted === true
+            ? new ImageGenError('任务已取消', 'cancelled')
+            : nonJsonFailure('ImagineArt 接口', submitUrl, response, responseText)
+        recordFailure(context, failure, { status: response.status, bodyExcerpt: responseText })
+        throw failure
+      }
+      const generation = imagineArtData(payload)
+      if (!response.ok || (payload !== null && typeof payload === 'object' && (payload as Record<string, unknown>).status === 'error')) {
+        const failure = new ImageGenError(
+          `${upstreamMessage(payload, response.status)}（HTTP ${response.status} · ${displayUrl(submitUrl)}）`,
+          response.status === 401 || response.status === 403 ? 'upstream-unauthorized' : 'upstream-rejected',
+        )
+        recordFailure(context, failure, { status: response.status, bodyExcerpt: responseText })
+        throw failure
+      }
+      const taskId = typeof generation.id === 'string' ? generation.id.trim() : ''
+      if (taskId === '') {
+        const failure = new ImageGenError('ImagineArt 没有返回任务 id', 'upstream-invalid')
+        recordFailure(context, failure, { status: response.status, bodyExcerpt: responseText })
+        throw failure
+      }
+      const finished = await pollImagineArtImage(baseUrl, upstream, request, taskId, budget.signal)
+      const images = Array.isArray(finished.images) ? finished.images : []
+      const urls = images
+        .map(item => item !== null && typeof item === 'object' ? (item as Record<string, unknown>).url : undefined)
+        .filter((url): url is string => typeof url === 'string' && url !== '')
+      if (urls.length === 0) {
+        throw new ImageGenError('ImagineArt 任务完成但没有返回图片地址', 'upstream-empty')
+      }
+      const normalized = await Promise.all(urls.map(async url => {
+        const item = await normalizeItem({ url }, upstream, budget.signal)
+        return { b64: item.b64, mime: item.mime }
+      }))
+      return normalized
+    } finally {
+      budget.dispose()
+    }
+  }))
+  return { images: batches.flat() }
+}
+
+/** Poll one ImagineArt generation until it completes or fails. */
+async function pollImagineArtImage(
+  baseUrl: string,
+  upstream: UpstreamConfig,
+  request: GenerateRequest,
+  taskId: string,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>> {
+  const pollUrl = `${baseUrl}/generations/${encodeURIComponent(taskId)}/status`
+  const deadline = Date.now() + ASYNC_POLL_MAX_MS
+  for (;;) {
+    const context = attemptContext(upstream, request, 'poll-task', pollUrl, 'GET', undefined, Date.now())
+    let response: Response
+    try {
+      response = await fetch(pollUrl, {
+        headers: { authorization: `Bearer ${upstream.apiKey}` },
+        signal,
+      })
+    } catch (error) {
+      const failure = signal?.aborted === true
+        ? new ImageGenError('任务已取消', 'cancelled')
+        : isBudgetTimeout(error)
+          ? new ImageGenError('ImagineArt 任务轮询超时（240 秒）', 'upstream-timeout')
+          : new ImageGenError(`无法轮询 ImagineArt 任务：${error instanceof Error ? error.message : String(error)}`, 'upstream-unreachable')
+      recordFailure(context, failure)
+      throw failure
+    }
+    const responseText = await readResponseText(response)
+    let payload: unknown
+    try {
+      payload = JSON.parse(responseText)
+    } catch (error) {
+      const failure = isBudgetTimeout(error)
+        ? new ImageGenError('ImagineArt 任务轮询超时（240 秒）', 'upstream-timeout')
+        : nonJsonFailure('ImagineArt 任务接口', pollUrl, response, responseText)
+      recordFailure(context, failure, { status: response.status, bodyExcerpt: responseText })
+      throw failure
+    }
+    const generation = imagineArtData(payload)
+    const status = typeof generation.status === 'string' ? generation.status.toLowerCase() : ''
+    if (!response.ok) {
+      const failure = new ImageGenError(
+        `${upstreamMessage(payload, response.status)}（HTTP ${response.status} · ${displayUrl(pollUrl)}）`,
+        'upstream-rejected',
+      )
+      recordFailure(context, failure, { status: response.status, bodyExcerpt: responseText })
+      throw failure
+    }
+    if (status === 'completed') return generation
+    if (status === 'failed' || status === 'error') {
+      const failure = new ImageGenError(asyncErrorMessage(payload, 'ImagineArt 生成失败'), 'upstream-rejected')
+      recordFailure(context, failure, { status: response.status, bodyExcerpt: responseText })
+      throw failure
+    }
+    if (status !== 'pending' && status !== 'processing') {
+      const failure = new ImageGenError(`ImagineArt 返回了未知任务状态：${status || '（空）'}`, 'upstream-invalid')
+      recordFailure(context, failure, { status: response.status, bodyExcerpt: responseText })
+      throw failure
+    }
+    if (Date.now() >= deadline) {
+      throw new ImageGenError('ImagineArt 任务轮询超时（240 秒）', 'upstream-timeout')
+    }
+    await waitForPoll(3_000, signal)
+  }
+}
+
+/**
  * MiniMax image-01 (native `/image_generation`): one JSON request that batches
  * up to 9 images and returns them inline as base64. Image-to-image rides the
  * `subject_reference` array (a character reference, data URL accepted). The
@@ -2329,6 +2558,7 @@ export async function generateImage(upstream: UpstreamConfig, request: GenerateR
     // not DashScope's native multimodal-generation contract.
     if (!isModelScopeInference(baseUrl) && isQwenImage(wireModel(request))) return generateQwenImage(baseUrl, upstream, request, options)
     if (isMiniMaxImage(wireModel(request))) return generateMiniMaxImage(baseUrl, upstream, request, options)
+    if (isImagineArtImage(wireModel(request))) return generateImagineArtImages(baseUrl, upstream, request, options)
     if (request.mode === 'edit' && isZhipuImage(wireModel(request))) {
       throw new ImageGenError('智谱 GLM-Image 当前仅支持文生图，请切换到文生图模式或选择支持图生图的模型', 'edit-unsupported')
     }
