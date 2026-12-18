@@ -1388,13 +1388,20 @@ async function imagineArtSubmitBody(
   const resolution = normalizeVideoResolution(model, request.resolution)
   const input: Record<string, unknown> = {
     prompt: request.prompt,
-    // Seedance on ImagineArt takes whole seconds inside 4-30; clamp like
-    // the Ark family instead of forwarding a guaranteed rejection.
-    duration: Math.min(30, Math.max(4, Math.round(seconds))),
-    // ImagineArt's enum is lowercase (`720p`); the catalog tiers are not.
-    resolution: resolution.toLowerCase(),
+    // Seedance on ImagineArt takes whole seconds: 4-30 on the 2.5 line,
+    // 4-15 on 2.0. Clamp like the Ark family instead of forwarding a
+    // guaranteed rejection.
+    duration: Math.min(/^seedance-2\.5/i.test(model) ? 30 : 15, Math.max(4, Math.round(seconds))),
+    // The catalog enum is uppercase (`720P`), matching the panel tiers.
+    resolution,
   }
-  if (entry.aspectRatios.includes(request.aspectRatio)) input.aspect_ratio = request.aspectRatio
+  // The 2.5 frames variants accept only `adaptive` (the frame decides);
+  // every other variant takes the panel ratio.
+  if (references.all.length > 0 && /^seedance-2\.5(?:-flash)?(?:-frames)?$/i.test(model)) {
+    input.aspect_ratio = 'adaptive'
+  } else if (entry.aspectRatios.includes(request.aspectRatio)) {
+    input.aspect_ratio = request.aspectRatio
+  }
   let wireModel = model
   if (references.all.length > 0) {
     wireModel = model.toLowerCase().endsWith('-frames') ? model : `${model}-frames`

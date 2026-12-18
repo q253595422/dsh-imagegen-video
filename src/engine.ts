@@ -2242,6 +2242,12 @@ async function pollImagineArtImage(
     const generation = imagineArtData(payload)
     const status = typeof generation.status === 'string' ? generation.status.toLowerCase() : ''
     if (!response.ok) {
+      // The submission is already billed; a rate-limited or transiently
+      // failing poll means wait for the next round, not abandon the job.
+      if (retryableResultStatus(response.status) && Date.now() < deadline) {
+        await waitForPoll(3_000, signal)
+        continue
+      }
       const failure = new ImageGenError(
         `${upstreamMessage(payload, response.status)}（HTTP ${response.status} · ${displayUrl(pollUrl)}）`,
         'upstream-rejected',

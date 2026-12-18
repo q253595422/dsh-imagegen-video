@@ -274,7 +274,7 @@ export function describeVideoModel(model: string): VideoCatalogEntry {
   // through to the Ark branch rather than being sent a frames body.
   if (/^seedance-\d+\.\d+(?:-(?:fast|mini|flash))?(?:-frames)?$/i.test(id)) {
     const base = ENTRIES.imagineart
-    const light = /-(?:fast|mini)(?:-frames)?$/i.test(id)
+    const light = /-(?:fast|mini|flash)(?:-frames)?$/i.test(id)
     return light
       ? { family: 'imagineart', ...base, resolutions: ['480P', '720P'] }
       : { family: 'imagineart', ...base }
