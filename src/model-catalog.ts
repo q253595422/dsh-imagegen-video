@@ -125,6 +125,14 @@ const ENTRIES: Record<Exclude<ModelFamily, 'unknown'>, Omit<ModelCatalogEntry, '
     supportsAspectRatio: true,
     qualityTiers: ['auto'],
   },
+  imagineart: {
+    label: 'ImagineArt',
+    labelZh: 'ImagineArt 图像',
+    known: true,
+    supportsEdit: true,
+    supportsAspectRatio: true,
+    qualityTiers: ['auto'],
+  },
 }
 
 /** Documented upstream prompt hard limits (UTF-16 code units). The engine
@@ -133,6 +141,8 @@ const ENTRIES: Record<Exclude<ModelFamily, 'unknown'>, Omit<ModelCatalogEntry, '
 const PROMPT_CHAR_LIMITS: Partial<Record<Exclude<ModelFamily, 'unknown'>, number>> = {
   // MiniMax image-01 rejects prompts >= 1500 chars upstream (base_resp 2013).
   minimax: 1500,
+  // ImagineArt image models document a 1-2000 character prompt.
+  imagineart: 2000,
 }
 
 /** The documented prompt character limit for a model id, or null when the
@@ -197,6 +207,7 @@ export function describeModel(model: string): ModelCatalogEntry {
   if (/^(?:glm-image|cogview(?:-|$))/i.test(id)) return { family: 'zhipu', ...ENTRIES.zhipu, lifecycle: 'active' }
   if (/^qwen-image(?:[-_.]|$)/i.test(id)) return { family: 'qwen', ...ENTRIES.qwen, lifecycle: 'active' }
   if (/^(?:minimax[-_/])?image-\d+/i.test(id)) return { family: 'minimax', ...ENTRIES.minimax, lifecycle: 'active' }
+  if (/^imagineart(?:[-_.]|$)/i.test(id)) return { family: 'imagineart', ...ENTRIES.imagineart, lifecycle: 'active' }
   // Tier 3.
   return { family: 'unknown', label: 'unknown', labelZh: '未知协议', known: false, supportsEdit: true, supportsAspectRatio: false, qualityTiers: [], lifecycle: 'active' }
 }
@@ -263,7 +274,7 @@ export function clampGifFrameDurationMs(value: number | undefined): number {
  *  and `nanobanana2-lite` — so "detect models" silently returns a list shorter
  *  than the catalog it is meant to expose. */
 export function isLikelyImageModelId(model: string): boolean {
-  return /(?:^|[-_.])(?:image|img|diffusion|flux|cogview|imagen|seedream|nanobanana|grok-imagine|dall-e|stable-diffusion|sdxl|pixart|kolors|ideogram|midjourney|recraft|hunyuan|jimeng|wanx|hidream|playground)\d*(?:$|[-_.])/i.test(model.trim())
+  return /(?:^|[-_.])(?:image|img|diffusion|flux|cogview|imagen|seedream|nanobanana|grok-imagine|imagineart|dall-e|stable-diffusion|sdxl|pixart|kolors|ideogram|midjourney|recraft|hunyuan|jimeng|wanx|hidream|playground)\d*(?:$|[-_.])/i.test(model.trim())
 }
 
 /** The family a model id routes its request through. */
