@@ -42,6 +42,7 @@ export type ModelFamily =
   | 'zhipu'
   | 'qwen'
   | 'minimax'
+  | 'imagineart'
   | 'unknown'
 
 /** Whether an id is still the one to reach for. */
@@ -101,6 +102,15 @@ export const MODEL_BASELINE: readonly ModelBaselineEntry[] = [
   { id: 'seedream-5.0-pro', family: 'seedream' },
   { id: 'seedream-5.0', family: 'seedream' },
   { id: 'seedream-4.0', family: 'seedream' },
+
+  // ---- ImagineArt ---------------------------------------------------------
+  // Native async contract (POST /image/generate, poll
+  // /generations/{id}/status), not OpenAI-compatible. The edit model is a
+  // separate id, not a mode flag on the base model.
+  { id: 'imagineart-2.0', family: 'imagineart' },
+  { id: 'imagineart-2.0-edit', family: 'imagineart' },
+  { id: 'imagineart-1.5-pro', family: 'imagineart' },
+  { id: 'imagineart-1.5', family: 'imagineart' },
 
   // ---- Qwen ---------------------------------------------------------------
   { id: 'qwen-image-3.0-pro', family: 'qwen' },
