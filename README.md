@@ -23,11 +23,13 @@
 
 | 赞助商 | 简介与接入地址 |
 | :---: | --- |
+| <a href="https://ttuan.top/"><img src="docs/images/sponsor-tuantuan.png" width="170" alt="团团 Tuantuan" /></a> | **[团团 Tuantuan](https://ttuan.top/)** — 一站式影视与漫剧 AI 创作智能体工作台，覆盖剧本创作、角色资产、无限画布、视效工作流与智能成片（与本项目同一团队出品）。<br><br>[进入站点](https://ttuan.top/) |
 | <a href="https://api.metajing.cn/sign-up?aff=UdbX"><img src="docs/images/sponsor-metajing.png" width="170" alt="清衍 API" /></a> | **[清衍 API](https://api.metajing.cn/sign-up?aff=UdbX)** — 面向国内开发者的 AI API 中转站，站点自述支持 Claude、GPT、Gemini 等模型。<br><br>[注册 / 领取密钥](https://api.metajing.cn/sign-up?aff=UdbX) · 接入地址 `https://api.metajing.cn/v1` · `Authorization: Bearer <key>` |
 
-> **以上是赞助位，不是中立推荐。** 清衍 API 由第三方独立维护：可用模型、价格、
-> 限流与稳定性均以其站点公告为准，本项目不做担保。配置网关后密钥会发送给对方
-> 服务，请按需自行评估；不要用它处理你不愿意交给第三方的内容。
+> **以上是赞助位，不是中立推荐。** 团团由本项目同一团队运营，清衍 API 由第三方
+> 独立维护：两者的功能、可用模型、价格、限流与稳定性均以各自站点公告为准。
+> 配置网关后密钥会发送给对方服务，请按需自行评估；不要用它处理你不愿意交给
+> 第三方的内容。
 
 <a id="quick-start"></a>
 ## 快速开始
