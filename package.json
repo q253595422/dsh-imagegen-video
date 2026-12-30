@@ -37,6 +37,117 @@
     "./package.json": "./package.json"
   },
   "dsh": {
+      "dataDirsVersion": 2,
+      "dataDirs": [
+        {
+          "id": "imagegen-config",
+          "root": "dshHome",
+          "path": "dsh-imagegen",
+          "role": "config",
+          "label": {
+            "zh": "生图与视频索引、画布文档",
+            "en": "Image & video indexes, canvas docs"
+          },
+          "exclude": [
+            "*.tmp",
+            "*.tmp-*"
+          ],
+          "children": [
+            {
+              "id": "history-images",
+              "path": "images",
+              "role": "assets",
+              "label": {
+                "zh": "生图历史原图",
+                "en": "Generated history images"
+              }
+            },
+            {
+              "id": "history-refs",
+              "path": "refs",
+              "role": "assets",
+              "label": {
+                "zh": "生图参考图",
+                "en": "Reference images"
+              }
+            },
+            {
+              "id": "video-files",
+              "path": "videos/files",
+              "role": "assets",
+              "label": {
+                "zh": "生成与拼接视频文件",
+                "en": "Generated & stitched videos"
+              }
+            },
+            {
+              "id": "gallery-images",
+              "path": "gallery/images",
+              "role": "assets",
+              "label": {
+                "zh": "画廊收藏原图",
+                "en": "Gallery favorite images"
+              }
+            },
+            {
+              "id": "model-portraits",
+              "path": "models",
+              "role": "assets",
+              "label": {
+                "zh": "自定义模特图库",
+                "en": "Custom model portraits"
+              }
+            },
+            {
+              "id": "canvas-assets",
+              "path": "canvas/assets",
+              "role": "assets",
+              "label": {
+                "zh": "画布上传素材",
+                "en": "Canvas uploaded assets"
+              }
+            },
+            {
+              "id": "templates-cache",
+              "path": "templates",
+              "role": "cache",
+              "label": {
+                "zh": "模板库缓存",
+                "en": "Template library cache"
+              },
+              "children": [
+                {
+                  "id": "template-favorites",
+                  "path": "favorites.json",
+                  "role": "config",
+                  "label": {
+                    "zh": "收藏的提示词模板",
+                    "en": "Starred prompt templates"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "canvas-runs-cache",
+              "path": "canvas/runs",
+              "role": "cache",
+              "label": {
+                "zh": "画布技能运行缓存",
+                "en": "Canvas skill run cache"
+              }
+            },
+            {
+              "id": "ppt-tasks-cache",
+              "path": "ppt-tasks",
+              "role": "cache",
+              "label": {
+                "zh": "PPT 任务检查点",
+                "en": "PPT task checkpoints"
+              }
+            }
+          ]
+        }
+      ],
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
