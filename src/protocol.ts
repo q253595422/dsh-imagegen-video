@@ -891,6 +891,11 @@ export type VideoModelFamily =
   // 启航AIGC's gateway: flat video parameters under `/v1/videos/generations`,
   // then `GET /v1/tasks/{id}` with `is_final` / `output_url`.
   | 'qihang'
+  // ImagineArt's native async contract: `POST /video/generate` with a
+  // `{ model, input }` envelope, poll `GET /generations/{id}/status`, clip
+  // at `data.videos[0].url`. Its Seedance ids use dotted versions
+  // (`seedance-2.5`), unlike Ark's dashed `doubao-seedance-2-0-…`.
+  | 'imagineart'
   | 'unknown'
 
 /**

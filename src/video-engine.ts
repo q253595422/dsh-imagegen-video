@@ -48,6 +48,7 @@ import {
 import { recordSignal } from './signal-store.ts'
 import { bodyShapeOf, diagnoseNonJsonBody } from './upstream-diagnosis.ts'
 import type { VideoGenerateRequest, VideoMode, VideoResolution } from './protocol.ts'
+import { imagineArtData, uploadImagineArtImage } from './imagineart.ts'
 
 /** A video generation failure with a user-presentable message. */
 export class VideoGenError extends Error {
@@ -109,6 +110,7 @@ const REMOTE_CANCEL: Record<string, 'supported' | 'unsupported'> = {
   qihang: 'unsupported',
   unknown: 'unsupported',  snapgen: 'unsupported',
   muse: 'unsupported',
+  imagineart: 'unsupported',
 
 }
 
@@ -217,6 +219,10 @@ const POLL_POLICY: Record<string, { intervalMs: number; deadlineMs: number }> = 
   // least an hour; Wan renders queue for minutes and a long clip can take
   // longer than the other families' ceilings.
   qihang: { intervalMs: 3_000, deadlineMs: 60 * 60_000 },
+  // ImagineArt documents a 5s video poll cadence and stopping after about
+  // ten minutes; the ceiling matches the other async families so a queued
+  // render is not dropped at the documented suggestion.
+  imagineart: { intervalMs: 5_000, deadlineMs: 20 * 60_000 },
   unknown: { intervalMs: 5_000, deadlineMs: 20 * 60_000 },
 }
 
@@ -357,6 +363,9 @@ const VIDEO_PATHS: Record<string, { submit: string; status: string }> = {
   // 启航AIGC: flat parameters on submit, one shared task reader for every
   // modality under `/tasks/{id}`.
   qihang: { submit: '/videos/generations', status: '/tasks/{id}' },
+  // ImagineArt: one async contract for every modality -- submit under
+  // `/video/generate`, poll the shared generation reader.
+  imagineart: { submit: '/video/generate', status: '/generations/{id}/status' },
 }
 
 /**
@@ -795,8 +804,13 @@ function taskIdOf(payload: Record<string, unknown>): string {
   // own documentation, which shows {"task":{"id":…}}. Agnes returns
   // video_id/task_id. Accept every shape rather than trusting one.
   const nested = payload.task
+  // ImagineArt wraps the generation in a `{ status, data }` envelope; the
+  // id that polls is `data.id`, and the envelope's own status word
+  // (`success`) must never be read as the task state.
+  const envelope = imagineArtData(payload)
   const candidates = [
     payload.video_id,
+    envelope.id,
     payload.id,
     // xAI answers a submit with `{ request_id }` and nothing else.
     payload.request_id,
@@ -840,9 +854,14 @@ type PollOutcome =
  * and resolve the URL from either the nested metadata or the flat top level.
  */
 function readPoll(payload: Record<string, unknown>): PollOutcome {
-  const status = String(payload.status ?? '').toLowerCase().trim()
+  // ImagineArt's envelope status is `success` even while the generation
+  // inside is still pending, so the inner record decides when present.
+  const inner = imagineArtData(payload)
+  const status = String(
+    inner !== payload && typeof inner.status === 'string' ? inner.status : payload.status ?? '',
+  ).toLowerCase().trim()
   if (['failed', 'error', 'cancelled', 'canceled', 'expired'].includes(status)) {
-    const message = errorTextOf(payload, status === 'expired' ? '视频任务已过期' : '视频生成失败')
+    const message = errorTextOf(inner !== payload ? { ...payload, ...inner } : payload, status === 'expired' ? '视频任务已过期' : '视频生成失败')
     // 启航 puts the machine-readable category beside the human message. Keep
     // both: the panel can show one line, but "content_blocked" is what tells a
     // caller whether editing the prompt is worth trying.
@@ -877,7 +896,12 @@ function readPoll(payload: Record<string, unknown>): PollOutcome {
   const firstResultVideo = Array.isArray(result?.videos)
     ? result.videos.find(row => row !== null && typeof row === 'object') as Record<string, unknown> | undefined
     : undefined
+  // ImagineArt puts the finished clip at `data.videos[0].url`.
+  const firstEnvelopeVideo = Array.isArray(inner.videos)
+    ? inner.videos.find(row => row !== null && typeof row === 'object') as Record<string, unknown> | undefined
+    : undefined
   const urlCandidates = [
+    firstEnvelopeVideo?.url,
     payload.output_url,
     payload.url,
     payload.result_url,
@@ -1327,6 +1351,87 @@ async function minimaxSubmitBody(
     duration: seconds,
     ratio,
   }
+}
+
+/**
+ * Build the ImagineArt submit body, uploading frame references first.
+ *
+ * The wire shape is a `{ model, input }` envelope and only the inputs the
+ * model declares may be sent. Text-to-video runs the base id
+ * (`seedance-2.5`); a request carrying frames runs its `-frames` variant
+ * with the first frame as `image_url` and an optional closing frame as
+ * `end_image_url`. Those fields take public HTTPS URLs only, so local
+ * frames upload through the assets endpoint before submitting.
+ * `reference` mode is not offered for this family (see the catalog), so
+ * anything beyond two frames is refused here instead of being silently
+ * dropped.
+ */
+async function imagineArtSubmitBody(
+  upstream: VideoUpstreamConfig,
+  request: VideoGenerateRequest,
+  model: string,
+  references: DecodedReferences,
+  baseUrl: string,
+  seconds: number,
+  signal: AbortSignal,
+): Promise<Record<string, unknown>> {
+  if (request.prompt.trim() === '') {
+    throw new VideoGenError('提示词不能为空：ImagineArt 要求非空提示词', 'video-bad-prompt')
+  }
+  if (request.mode === 'reference') {
+    throw new VideoGenError('ImagineArt 视频暂不支持多参考图模式，请改用图生视频或首尾帧', 'video-bad-reference')
+  }
+  if (references.all.length > 2) {
+    throw new VideoGenError(`ImagineArt 视频最多支持首尾两张帧图，本次是 ${references.all.length} 张`, 'video-bad-reference')
+  }
+  const entry = describeVideoModel(model)
+  const resolution = normalizeVideoResolution(model, request.resolution)
+  const input: Record<string, unknown> = {
+    prompt: request.prompt,
+    // Seedance on ImagineArt takes whole seconds: 4-30 on the 2.5 line,
+    // 4-15 on 2.0. Clamp like the Ark family instead of forwarding a
+    // guaranteed rejection.
+    duration: Math.min(/^seedance-2\.5/i.test(model) ? 30 : 15, Math.max(4, Math.round(seconds))),
+    // The catalog enum is uppercase (`720P`), matching the panel tiers.
+    resolution,
+  }
+  // The 2.5 frames variants accept only `adaptive` (the frame decides);
+  // every other variant takes the panel ratio.
+  if (references.all.length > 0 && /^seedance-2\.5(?:-flash)?(?:-frames)?$/i.test(model)) {
+    input.aspect_ratio = 'adaptive'
+  } else if (entry.aspectRatios.includes(request.aspectRatio)) {
+    input.aspect_ratio = request.aspectRatio
+  }
+  let wireModel = model
+  if (references.all.length > 0) {
+    wireModel = model.toLowerCase().endsWith('-frames') ? model : `${model}-frames`
+    // With apiUrlFull the configured URL is the exact submit address; the
+    // assets endpoint lives under the same base the status reader uses.
+    const assetBase = upstream.apiUrlFull === true
+      ? baseUrl.replace(/\/video\/generate\/?$/, '')
+      : baseUrl
+    const attempt = videoAttempt(upstream, request, model, 'video-upload', `${assetBase}/assets/files/uploads`, 'POST')
+    try {
+      const urls: string[] = []
+      for (const reference of references.all) {
+        urls.push(await uploadImagineArtImage(assetBase, upstream.apiKey, reference, signal))
+      }
+      input.image_url = urls[0]
+      if (urls[1] !== undefined) input.end_image_url = urls[1]
+    } catch (error) {
+      if (signal.aborted) throw error
+      const failure = new VideoGenError(
+        error instanceof Error ? error.message : 'ImagineArt 参考图片上传失败',
+        'video-upload-failed',
+      )
+      recordVideoFailure(attempt, failure)
+      throw failure
+    }
+  } else if (model.toLowerCase().endsWith('-frames')) {
+    // A frames id with no frame attached is a text render on the base id.
+    wireModel = model.slice(0, -'-frames'.length)
+  }
+  return { model: wireModel, input }
 }
 
 /** Build the family-specific submit body. */
@@ -1965,8 +2070,8 @@ export async function generateVideo(
   let submitAttempt: VideoAttempt
   let taskId = ''
   try {
-    const body = family === 'minimax'
-      ? await minimaxSubmitBody(
+    const body = family === 'imagineart'
+      ? await imagineArtSubmitBody(
         upstream,
         request,
         model,
@@ -1975,7 +2080,17 @@ export async function generateVideo(
         clampVideoSeconds(request.seconds),
         submitBudget.signal,
       )
-      : submitBody(entry, family, request, references)
+      : family === 'minimax'
+        ? await minimaxSubmitBody(
+          upstream,
+          request,
+          model,
+          references,
+          baseUrl,
+          clampVideoSeconds(request.seconds),
+          submitBudget.signal,
+        )
+        : submitBody(entry, family, request, references)
     // The submit leg's own context: every failure from here to the task id is a
     // "the render never started" report, which is a different problem from a
     // render that started and then failed.
