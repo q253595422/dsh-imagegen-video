@@ -677,6 +677,7 @@ function parseVideoRequest(
     ...typeof body.channelId === 'string' && body.channelId !== '' ? { channelId: body.channelId } : {},
     ...channel === undefined ? {} : { channel: channel.name },
     ...typeof body.seed === 'number' && Number.isFinite(body.seed) ? { seed: body.seed } : {},
+    ...body.audio === 'forced' || body.audio === 'generate' || body.audio === 'none' ? { audio: body.audio } : {},
     // Explicit opt-in: an absent flag keeps the historical "send as typed"
     // behaviour for every existing caller (canvas, storyboard, Agent tools).
     ...body.plan === true ? { plan: true } : {},
