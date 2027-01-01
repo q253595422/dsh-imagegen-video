@@ -1303,6 +1303,10 @@ export function ImageGenPanel(props: {
   const [galleryClip, setGalleryClip] = useState<HistoryEntry | null>(null)
   const [previewScale, setPreviewScale] = useState(1)
   const [promptCopied, setPromptCopied] = useState(false)
+  /** Which image was last copied to the clipboard (`<surface>:<key>`), for the short "copied" feedback. */
+  const [imageCopiedKey, setImageCopiedKey] = useState<string | null>(null)
+  /** Copy failure message shown as a toast; null while idle. */
+  const [imageCopyError, setImageCopyError] = useState<string | null>(null)
   const [update, setUpdate] = useState<UpdateInfo | null>(null)
   const [updating, setUpdating] = useState(false)
   const [updateMessage, setUpdateMessage] = useState<string | null>(null)
@@ -3298,6 +3302,97 @@ export function ImageGenPanel(props: {
     }
   }
 
+  /**
+   * Copy a generated image to the system clipboard as PNG.
+   *
+   * Generated images may be PNG, JPEG or WebP, and the async clipboard only
+   * accepts PNG for images: anything else is re-encoded on a canvas first.
+   * Where the async clipboard is unavailable or denied, fall back to selecting
+   * an off-screen <img> and letting the browser's own copy command serialise it.
+   */
+  const copyImageSource = async (source: string, key: string): Promise<void> => {
+    try {
+      const response = await fetch(source)
+      const blob = await response.blob()
+      let pngBlob = blob
+      if (blob.type !== 'image/png') {
+        pngBlob = await new Promise<Blob>((resolve, reject) => {
+          const probe = new Image()
+          probe.onload = () => {
+            try {
+              const canvas = document.createElement('canvas')
+              canvas.width = probe.naturalWidth
+              canvas.height = probe.naturalHeight
+              const context = canvas.getContext('2d')
+              if (context === null) throw new Error('canvas unavailable')
+              context.drawImage(probe, 0, 0)
+              canvas.toBlob((result) => {
+                if (result !== null) resolve(result)
+                else reject(new Error('encode failed'))
+              }, 'image/png')
+            } catch (error) {
+              reject(error)
+            }
+          }
+          probe.onerror = () => { reject(new Error('decode failed')) }
+          probe.src = source
+        })
+      }
+      let copied = false
+      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write !== undefined) {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })])
+          copied = true
+        } catch {
+          // Permission denied or an insecure context: try the legacy path below.
+        }
+      }
+      if (!copied) copied = await legacyCopyImageElement(source)
+      if (!copied) throw new Error('copy failed')
+      setImageCopiedKey(key)
+      window.setTimeout(() => { setImageCopiedKey(current => (current === key ? null : current)) }, 1800)
+    } catch {
+      setImageCopiedKey(null)
+      setImageCopyError(tt('image.copyFailed'))
+      window.setTimeout(() => { setImageCopyError(null) }, 2600)
+    }
+  }
+
+  /**
+   * Fallback for when `navigator.clipboard.write` is unavailable or denied:
+   * select an off-screen <img> in a contenteditable host and let the browser's
+   * own copy command serialise it. Waits for the image to decode first — an
+   * unloaded <img> copies as markup only, with no bitmap on the clipboard.
+   */
+  const legacyCopyImageElement = async (source: string): Promise<boolean> => {
+    const host = document.createElement('div')
+    host.contentEditable = 'true'
+    host.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;overflow:hidden;opacity:0;'
+    const element = document.createElement('img')
+    element.src = source
+    host.appendChild(element)
+    document.body.appendChild(host)
+    const selection = window.getSelection()
+    try {
+      if (!element.complete) {
+        await new Promise<void>((resolve) => {
+          element.onload = () => { resolve() }
+          element.onerror = () => { resolve() }
+        })
+      }
+      const range = document.createRange()
+      range.selectNode(element)
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+      return document.execCommand('copy')
+    } catch {
+      return false
+    } finally {
+      selection?.removeAllRanges()
+      host.remove()
+    }
+  }
+
   const addPreviewToEdit = (): void => {
     if (previewImage === null || preview === null) return
     openTab('edit')
@@ -3368,6 +3463,16 @@ export function ImageGenPanel(props: {
             </a>
           </>) : null}
           {!isClip ? (<>
+          <button
+            type="button"
+            className={css.galleryCardAction}
+            data-gallery-copy-image=""
+            title={tt('image.copyHint')}
+            onClick={(event) => { event.stopPropagation(); void copyImageSource(image!.url, `gallery:${entry.id}`) }}
+          >
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="5" width="7.5" height="8" rx="1" /><path d="M3 10.5V3.8c0-.44.36-.8.8-.8H9.5" /></svg>
+            {imageCopiedKey === `gallery:${entry.id}` ? tt('image.copied') : tt('image.copy')}
+          </button>
           <button
             type="button"
             className={css.galleryCardAction}
@@ -4971,6 +5076,16 @@ export function ImageGenPanel(props: {
                         <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 4.5h10v7H3z"/><path d="M5.5 2.5h5M8 6v4M6 8h4"/></svg>
                         {conversationAttachment.busyKey === index ? tt('conversation.adding') : tt('conversation.add')}
                       </button>
+                      <button
+                        type="button"
+                        className={css.imageCopy}
+                        data-result-copy-image=""
+                        title={tt('image.copyHint')}
+                        onClick={(event) => { event.stopPropagation(); void copyImageSource(srcOf(image), `result:${index}`) }}
+                      >
+                        <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="5" width="7.5" height="8" rx="1" /><path d="M3 10.5V3.8c0-.44.36-.8.8-.8H9.5" /></svg>
+                        {imageCopiedKey === `result:${index}` ? tt('image.copied') : tt('image.copy')}
+                      </button>
                       <a
                       className={css.download}
                       href={srcOf(image)}
@@ -5146,6 +5261,9 @@ export function ImageGenPanel(props: {
                   <button type="button" className={css.lightboxEdit} onClick={addPreviewToEdit}>
                     {tt('preview.addToEdit')}
                   </button>
+                  <button type="button" className={css.lightboxEdit} data-preview-copy-image="" title={tt('image.copyHint')} onClick={() => { void copyImageSource(srcOf(previewImage), 'preview') }}>
+                    {imageCopiedKey === 'preview' ? tt('image.copied') : tt('image.copy')}
+                  </button>
                   <a
                     className={css.lightboxDownload}
                     href={srcOf(previewImage)}
@@ -5172,6 +5290,12 @@ export function ImageGenPanel(props: {
         <div className={css.conversationToast} role="status">
           <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 4.5h10v7H3z"/><path d="M5.5 2.5h5M8 6v4M6 8h4"/></svg>
           {conversationMessage}
+        </div>
+      ) : null}
+      {imageCopyError !== null ? (
+        <div className={css.conversationToast} role="alert" data-copy-error="">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 5.2v3.4M8 10.9v.1"/></svg>
+          {imageCopyError}
         </div>
       ) : null}
       {/* ------------------------------------------------- session picker */}
