@@ -5,6 +5,17 @@ Attribution for third-party code is in [NOTICE](./NOTICE).
 
 ## Releases
 
+### 1.37.0 — ImagineArt 预置渠道、tela 本地引擎、一键复制图片与 dsh.dataDirs 声明
+
+三块新能力加一份数据目录声明，运行时依赖未变。完整说明见 [docs/releases/v1.37.0.md](./docs/releases/v1.37.0.md)。
+
+- **新预置渠道 ImagineArt（生图 + Seedance 生视频）**（#77，@sx4im）：API 地址 `https://api.imagine.art/v1`，图片模型 `imagineart-2.0` / `imagineart-2.0-edit` / `imagineart-1.5-pro`、视频模型 `seedance-2.5`；生图走 `POST /image/generate` + `GET /generations/{id}/status`，图生图自动切 `-edit`、参考图最多 3 张并先走素材上传；生视频新增 `imagineart` 协议族（点分 Seedance id 与方舟横线分区分），带帧图自动切 `seedance-2.5-frames`；新增 `smoke-imagineart.mjs`。未用真实 key 付费实测。
+- **视频新协议族 tela 本地引擎**（#68，@neilzhao-piee）：`*.safetensors` 模型 id 归入 `tela` 族，提交 `POST /v1/videos` 用整数 `seconds`、data URI 参考图（`input_reference` / `first_frame` / `last_frame`）、`seed` 与 `audio`（forced/generate/none）；轮询 20s / 3h，completed 无 URL 时从 `/content` 取片；Agent 工具透传 `audio`。
+- **一键复制图片**（#70，@li-gaojie）：结果卡片、大图预览浮层、素材库图片卡片新增「复制图片」，PNG 直写剪贴板、其他格式 canvas 转 PNG，失败回退 `execCommand('copy')` 并 toast 提示；zh/en/ru 文案。
+- **dsh.dataDirs 协议 v3 声明**（#82，@Raysnows / @xiajiajun516）：`dataDirsVersion: 3`，主区域带 `resolve.fromSetting: "localStoragePath"` 与 `allowOutsideHome: true`；补齐 `template-images`、`gallery/videos`、`ppt-runtime` 等 14 个有效区域，按 assets / cache / config 分类，排除 `*.tmp*`。
+- **依赖与文档**：devDependencies 升级（dsh-client-ui-settings / dsh-client-ui-conversation → 0.1.2-rc.1、dsh-util-workspace-path → 0.2.1-rc.5、simple-icons 16.41.0、锁文件 @types/node 26.6.12）；Actions 升级 setup-node 7.2.0、ai-plugin-scanner-action 1.2.831；README 赞助商表移除清衍 API，加群二维码更新。
+- **验证**：各 PR CI 与 HOL Plugin Scanner 通过，main CI 通过；本地 tsc / tsdown / smoke-video（42 项）/ smoke-imagineart / 仓库守卫通过。
+
 ### 1.36.0 — 画布引擎升到 @xyflow/react 13，agnes 关键帧模式不再误发 aspect_ratio
 
 没有新面板、没有新协议。运行时依赖有大版本变化，所以按次版本号发。
