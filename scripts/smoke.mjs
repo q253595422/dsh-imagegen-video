@@ -7952,6 +7952,7 @@ await check('E1 client apply mounts the sidebar entry and studio (jsdom)', async
     assert.ok(jsdomDocument.querySelector('[data-dsh-imagegen-history-host] [data-dsh-imagegen-history]') !== null, 'history remains visible in gallery mode')
     assert.equal(view.querySelectorAll('[data-gallery="true"]').length, 2, 'gallery mode is active')
     assert.ok(view.querySelector('[data-gallery="true"] [data-gallery-add-conversation]') !== null, 'gallery entries expose add-to-conversation action')
+    assert.ok(view.querySelector('[data-gallery="true"] [data-gallery-copy-image]') !== null, 'gallery entries expose copy-image action')
     // Target a PLAIN image row. The sidebar now also lists clips (which open the
     // video studio) and product sets (which rebuild the ecommerce canvas), so
     // neither is what this assertion is about: it checks that selecting an
@@ -7966,6 +7967,15 @@ await check('E1 client apply mounts the sidebar entry and studio (jsdom)', async
     assert.ok(view.querySelector('textarea[placeholder*="描述你想要的画面"]') !== null, 'normal prompt returns after gallery')
     assert.ok(view.querySelector('[class*="generateButton"]') !== null, 'normal generate button returns after gallery')
     assert.ok(view.querySelectorAll('[data-count]').length > 0, 'history result is visible before starting a new creation')
+    assert.ok(view.querySelectorAll('[data-count] [data-result-copy-image]').length > 0, 'result cards expose copy-image action')
+    view.querySelector('[data-count] figure').click()
+    await waitForSelector(jsdomDocument, '[data-preview-overlay]')
+    assert.ok(jsdomDocument.querySelector('[data-preview-overlay] [data-preview-copy-image]') !== null, 'the preview overlay exposes copy-image action')
+    jsdomDocument.querySelector('[data-preview-overlay]').dispatchEvent(new jsdomWindow.MouseEvent('click', { bubbles: true, cancelable: true }))
+    for (let wait = 0; wait < 40 && jsdomDocument.querySelector('[data-preview-overlay]') !== null; wait++) {
+      await new Promise(resolve => setTimeout(resolve, 25))
+    }
+    assert.equal(jsdomDocument.querySelector('[data-preview-overlay]'), null, 'the preview overlay closes again')
     jsdomDocument.querySelector('[data-history-new]')?.dispatchEvent(new jsdomWindow.MouseEvent('click', { bubbles: true }))
     await new Promise(resolve => setTimeout(resolve, 20))
     assert.equal(view.querySelectorAll('[data-count]').length, 0, 'new creation clears the image preview')
@@ -8007,11 +8017,13 @@ await check('E1 client apply mounts the sidebar entry and studio (jsdom)', async
     assert.ok(clipCard.querySelector('[data-gallery-video-download]') !== null, 'the clip card offers download')
     assert.ok(clipCard.querySelector('[data-gallery-video-canvas]') !== null, 'the clip card offers add-to-canvas')
     assert.equal(clipCard.querySelector('[data-gallery-add-conversation]') === null, true, 'the clip card has no image-only add-to-conversation')
+    assert.equal(clipCard.querySelector('[data-gallery-copy-image]') === null, true, 'the clip card has no image-only copy-image action')
 
     // The image card is unaffected and keeps its own actions.
     const imageCard = [...view.querySelectorAll('article')].find(card => card.getAttribute('data-clip') === null && card.querySelector('img') !== null)
     assert.ok(imageCard !== undefined, 'the image card still renders')
     assert.ok(imageCard.querySelector('[data-gallery-add-conversation]') !== null, 'the image card keeps add-to-conversation')
+    assert.ok(imageCard.querySelector('[data-gallery-copy-image]') !== null, 'the image card exposes copy-image action')
     // A waterfall is a column layout, not three equal cards with invented
     // ratios. Every cover image must keep its intrinsic height, while the
     // deliberate "Grid" view may still crop for a tidy contact sheet.

@@ -27,6 +27,36 @@ const nodeRequire = createRequire(import.meta.url)
 /** Plugin id (package name) stamped into the __ModuleLoader__.load handoff. */
 const ID = '@q253595422/dsh-imagegen-video'
 
+/** Unwrap `@layer <name> { ... }` blocks from third-party CSS before minifying.
+ *  `@xyflow/react` v13 wraps its rules in `@layer xyflow { ... }`, which jsdom
+ *  25's cssom parser rejects (`Could not parse CSS stylesheet`) during the
+ *  jsdom smoke suites (`smoke-canvas-video`, `smoke-video-picker`). Unwrapping
+ *  keeps the bytes deterministic and matches v12's unlayered stylesheet. */
+function unwrapCssLayers(css: string): string {
+  let out = ''
+  let i = 0
+  while (i < css.length) {
+    if (css.startsWith('@layer', i) && (i === 0 || /[\s};]/.test(css[i - 1]!))) {
+      const brace = css.indexOf('{', i)
+      const semi = css.indexOf(';', i)
+      if (brace !== -1 && (semi === -1 || brace < semi)) {
+        let depth = 1
+        let j = brace + 1
+        while (j < css.length && depth > 0) {
+          if (css[j] === '{') depth++
+          else if (css[j] === '}') depth--
+          j++
+        }
+        out += unwrapCssLayers(css.slice(brace + 1, j - 1))
+        i = j
+        continue
+      }
+    }
+    out += css[i++]
+  }
+  return out
+}
+
 /** react-flow ships a global stylesheet (.react-flow__* rules). Importing it
  *  through JS makes rolldown hoist a `require("@xyflow/react/dist/style.css")`
  *  into the CJS bundle that the host loader cannot resolve, so instead we read
@@ -34,7 +64,7 @@ const ID = '@q253595422/dsh-imagegen-video'
  *  are stable (no cssModules hash), keeping the build reproducible. */
 const xyflowCss = transform({
   filename: '@xyflow/react/dist/style.css',
-  code: readFileSync(nodeRequire.resolve('@xyflow/react/dist/style.css')),
+  code: Buffer.from(unwrapCssLayers(readFileSync(nodeRequire.resolve('@xyflow/react/dist/style.css'), 'utf8'))),
   minify: true,
 }).code.toString()
 const xyflowCssTag = `${ID}/xyflow-style.css`

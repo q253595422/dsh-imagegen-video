@@ -1,7 +1,7 @@
 {
   "name": "@q253595422/dsh-imagegen-video",
   "description": "AI image and video generation for the DSH web GUI: multi-channel text/image-to-image and text/image-to-video, infinite canvas workflows, gallery, prompt templates, canvas skills, and Agent tools.",
-  "version": "1.35.1",
+  "version": "1.36.0",
   "type": "module",
   "icon": "./icon.png",
   "main": "index.js",
@@ -37,6 +37,148 @@
     "./package.json": "./package.json"
   },
   "dsh": {
+    "dataDirsVersion": 3,
+    "dataDirs": [
+      {
+        "id": "imagegen-config",
+        "root": "dshHome",
+        "path": "dsh-imagegen",
+        "role": "config",
+        "label": {
+          "zh": "生图与视频索引、画布文档",
+          "en": "Image & video indexes, canvas docs"
+        },
+        "exclude": [
+          "*.tmp",
+          "*.tmp-*"
+        ],
+        "resolve": {
+          "fromSetting": "localStoragePath"
+        },
+        "allowOutsideHome": true,
+        "children": [
+          {
+            "id": "history-images",
+            "path": "images",
+            "role": "assets",
+            "label": {
+              "zh": "生图历史原图",
+              "en": "Generated history images"
+            }
+          },
+          {
+            "id": "history-refs",
+            "path": "refs",
+            "role": "assets",
+            "label": {
+              "zh": "生图参考图",
+              "en": "Reference images"
+            }
+          },
+          {
+            "id": "video-files",
+            "path": "videos/files",
+            "role": "assets",
+            "label": {
+              "zh": "生成与拼接视频文件",
+              "en": "Generated & stitched videos"
+            }
+          },
+          {
+            "id": "gallery-images",
+            "path": "gallery/images",
+            "role": "assets",
+            "label": {
+              "zh": "画廊收藏原图",
+              "en": "Gallery favorite images"
+            }
+          },
+          {
+            "id": "gallery-videos",
+            "path": "gallery/videos",
+            "role": "assets",
+            "label": {
+              "zh": "画廊收藏视频",
+              "en": "Gallery favorite videos"
+            }
+          },
+          {
+            "id": "model-portraits",
+            "path": "models",
+            "role": "assets",
+            "label": {
+              "zh": "自定义模特图库",
+              "en": "Custom model portraits"
+            }
+          },
+          {
+            "id": "canvas-assets",
+            "path": "canvas/assets",
+            "role": "assets",
+            "label": {
+              "zh": "画布上传素材",
+              "en": "Canvas uploaded assets"
+            }
+          },
+          {
+            "id": "templates-cache",
+            "path": "templates",
+            "role": "cache",
+            "label": {
+              "zh": "模板库缓存",
+              "en": "Template library cache"
+            },
+            "children": [
+              {
+                "id": "template-favorites",
+                "path": "favorites.json",
+                "role": "config",
+                "label": {
+                  "zh": "收藏的提示词模板",
+                  "en": "Starred prompt templates"
+                }
+              }
+            ]
+          },
+          {
+            "id": "template-images-cache",
+            "path": "template-images",
+            "role": "cache",
+            "label": {
+              "zh": "模板参考图缓存",
+              "en": "Template reference image cache"
+            }
+          },
+          {
+            "id": "canvas-runs-cache",
+            "path": "canvas/runs",
+            "role": "cache",
+            "label": {
+              "zh": "画布技能运行缓存",
+              "en": "Canvas skill run cache"
+            }
+          },
+          {
+            "id": "ppt-tasks-cache",
+            "path": "ppt-tasks",
+            "role": "cache",
+            "label": {
+              "zh": "PPT 任务检查点",
+              "en": "PPT task checkpoints"
+            }
+          },
+          {
+            "id": "ppt-runtime-cache",
+            "path": "ppt-runtime",
+            "role": "cache",
+            "label": {
+              "zh": "PPT 运行环境",
+              "en": "PPT runtime environment"
+            }
+          }
+        ]
+      }
+    ],
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
@@ -55,7 +197,7 @@
     }
   },
   "dependencies": {
-    "@xyflow/react": "^12.12.1",
+    "@xyflow/react": "^13.1.0",
     "lucide-react": "^1.41.0",
     "three": "^0.187.0"
   },
@@ -70,10 +212,10 @@
     "@deepseek-ai/dsh-client-connection": "0.1.2-rc.1",
     "@deepseek-ai/dsh-client-locale": "0.1.2-alpha.2",
     "@deepseek-ai/dsh-client-store": "0.1.2-alpha.2",
-    "@deepseek-ai/dsh-client-ui-conversation": "0.1.2-alpha.2",
+    "@deepseek-ai/dsh-client-ui-conversation": "0.1.2-rc.1",
     "@deepseek-ai/dsh-client-ui-primitives": "0.2.1-rc.2",
     "@deepseek-ai/dsh-client-ui-renderer": "0.1.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-settings": "0.1.2-alpha.2",
+    "@deepseek-ai/dsh-client-ui-settings": "0.1.2-rc.1",
     "@deepseek-ai/dsh-client-ui-slots": "0.1.2-alpha.2",
     "@deepseek-ai/dsh-commands": "0.1.2-alpha.2",
     "@deepseek-ai/dsh-credentials": "0.1.7-rc.2",
@@ -83,7 +225,7 @@
     "@deepseek-ai/dsh-system-prompt": "0.1.2-alpha.2",
     "@deepseek-ai/dsh-tools": "0.1.2-alpha.2",
     "@deepseek-ai/dsh-util-code-language": "0.2.1-rc.2",
-    "@deepseek-ai/dsh-util-workspace-path": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-util-workspace-path": "0.2.1-rc.5",
     "@deepseek-ai/schemastery": "^3.18.4",
     "@shikijs/langs": "^4.5.0",
     "@types/mdast": "^4.0.4",
@@ -112,7 +254,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "shiki": "^4.5.0",
-    "simple-icons": "16.31.0",
+    "simple-icons": "16.41.0",
     "tsdown": "0.23.7",
     "typescript": "~7.0.2"
   },
@@ -173,13 +315,14 @@
     "upstream:check": "node scripts/upstream-sync.mjs --check",
     "upstream:plan": "node scripts/upstream-sync.mjs",
     "upstream:adopt": "node scripts/upstream-sync.mjs --adopt",
-    "test": "node scripts/verify-tracked.mjs && node scripts/verify-script-entries.mjs && node scripts/verify-test-isolation.mjs && pnpm build && node scripts/smoke-components.mjs && node scripts/verify-reproducible.mjs && node scripts/verify-native-ui.mjs && node scripts/smoke.mjs && node scripts/smoke-canvas-geometry.mjs && node scripts/smoke-canvas-example.mjs && node scripts/smoke-canvas-health.mjs && node scripts/smoke-canvas-node-search.mjs && node scripts/smoke-canvas-merge.mjs && node scripts/smoke-canvas-align.mjs && node scripts/smoke-canvas-layers.mjs && node scripts/smoke-canvas-node-flags.mjs && node scripts/smoke-canvas-prompt-set.mjs && node scripts/smoke-canvas-history.mjs && node scripts/verify-outfit-model-gallery.mjs && node scripts/smoke-outfit-reference.mjs && node scripts/smoke-outfit-generation.mjs && node scripts/smoke-gif-output.mjs && node scripts/smoke-google-native.mjs && node scripts/smoke-qwen-draw.mjs && node scripts/smoke-magpie-discovery.mjs && node scripts/smoke-upstream-diagnosis.mjs && node scripts/smoke-model-baseline.mjs && node scripts/smoke-signals.mjs && node scripts/smoke-storyboard.mjs && node scripts/smoke-storyboard-spec.mjs && node scripts/smoke-storyboard-lint.mjs && node scripts/smoke-storyboard-markdown.mjs && node scripts/smoke-drama-import.mjs && node scripts/smoke-drama-writeback.mjs && node scripts/smoke-pose.mjs && node scripts/smoke-pose-stage.mjs && node scripts/smoke-stage-timeline.mjs && node scripts/smoke-stage-encode.mjs && node scripts/verify-stage-3d.mjs && node scripts/smoke-stage-export.mjs && node scripts/smoke-video.mjs && node scripts/smoke-video-director.mjs && node scripts/smoke-code-render.mjs && node scripts/smoke-workflow.mjs && node scripts/smoke-timeline.mjs && node scripts/smoke-cast.mjs && node scripts/smoke-canvas-connection-role.mjs && node scripts/smoke-canvas-auto-link.mjs && node scripts/smoke-canvas-group.mjs && node scripts/smoke-canvas-agent.mjs && node scripts/smoke-canvas-proposal-routes.mjs && node scripts/smoke-canvas-proposal-summary.mjs && node scripts/smoke-canvas-video.mjs && node scripts/smoke-canvas-video-ledger.mjs && node scripts/smoke-history-canvas.mjs && node scripts/smoke-history-group-images.mjs && node scripts/smoke-lan-bind-auth.mjs && node scripts/smoke-video-picker.mjs && node scripts/smoke-compose.mjs && node scripts/verify-timeline-compose.mjs && node scripts/verify-b-defect.mjs && node scripts/verify-video-layout.mjs && node scripts/verify-frame-grab.mjs && node scripts/verify-canvas-layout.mjs && node scripts/verify-canvas-group-layer.mjs && node scripts/verify-canvas-source-clean.mjs && node scripts/verify-canvas-proposal-bar.mjs && node scripts/verify-pose-panel.mjs && node scripts/verify-ui-contracts.mjs",
+    "test": "node scripts/verify-tracked.mjs && node scripts/verify-script-entries.mjs && node scripts/verify-test-isolation.mjs && pnpm build && node scripts/smoke-components.mjs && node scripts/verify-reproducible.mjs && node scripts/verify-native-ui.mjs && node scripts/smoke.mjs && node scripts/smoke-canvas-geometry.mjs && node scripts/smoke-canvas-example.mjs && node scripts/smoke-canvas-health.mjs && node scripts/smoke-canvas-node-search.mjs && node scripts/smoke-canvas-merge.mjs && node scripts/smoke-canvas-align.mjs && node scripts/smoke-canvas-layers.mjs && node scripts/smoke-canvas-node-flags.mjs && node scripts/smoke-canvas-prompt-set.mjs && node scripts/smoke-canvas-history.mjs && node scripts/verify-outfit-model-gallery.mjs && node scripts/smoke-outfit-reference.mjs && node scripts/smoke-outfit-generation.mjs && node scripts/smoke-gif-output.mjs && node scripts/smoke-google-native.mjs && node scripts/smoke-qwen-draw.mjs && node scripts/smoke-imagineart.mjs && node scripts/smoke-magpie-discovery.mjs && node scripts/smoke-upstream-diagnosis.mjs && node scripts/smoke-model-baseline.mjs && node scripts/smoke-signals.mjs && node scripts/smoke-storyboard.mjs && node scripts/smoke-storyboard-spec.mjs && node scripts/smoke-storyboard-lint.mjs && node scripts/smoke-storyboard-markdown.mjs && node scripts/smoke-drama-import.mjs && node scripts/smoke-drama-writeback.mjs && node scripts/smoke-pose.mjs && node scripts/smoke-pose-stage.mjs && node scripts/smoke-stage-timeline.mjs && node scripts/smoke-stage-encode.mjs && node scripts/verify-stage-3d.mjs && node scripts/smoke-stage-export.mjs && node scripts/smoke-video.mjs && node scripts/smoke-video-director.mjs && node scripts/smoke-code-render.mjs && node scripts/smoke-workflow.mjs && node scripts/smoke-timeline.mjs && node scripts/smoke-cast.mjs && node scripts/smoke-canvas-connection-role.mjs && node scripts/smoke-canvas-auto-link.mjs && node scripts/smoke-canvas-group.mjs && node scripts/smoke-canvas-agent.mjs && node scripts/smoke-canvas-proposal-routes.mjs && node scripts/smoke-canvas-proposal-summary.mjs && node scripts/smoke-canvas-video.mjs && node scripts/smoke-canvas-video-ledger.mjs && node scripts/smoke-history-canvas.mjs && node scripts/smoke-history-group-images.mjs && node scripts/smoke-lan-bind-auth.mjs && node scripts/smoke-video-picker.mjs && node scripts/smoke-compose.mjs && node scripts/verify-timeline-compose.mjs && node scripts/verify-b-defect.mjs && node scripts/verify-video-layout.mjs && node scripts/verify-frame-grab.mjs && node scripts/verify-canvas-layout.mjs && node scripts/verify-canvas-group-layer.mjs && node scripts/verify-canvas-source-clean.mjs && node scripts/verify-canvas-proposal-bar.mjs && node scripts/verify-pose-panel.mjs && node scripts/verify-ui-contracts.mjs",
     "test:canvas-role": "node scripts/smoke-canvas-connection-role.mjs && node scripts/smoke-canvas-auto-link.mjs && node scripts/smoke-canvas-group.mjs",
     "test:tracked": "node scripts/verify-tracked.mjs",
     "test:outfit": "node scripts/verify-outfit-model-gallery.mjs && node scripts/smoke-outfit-reference.mjs && node scripts/smoke-outfit-generation.mjs",
     "test:gif": "node scripts/smoke-gif-output.mjs",
     "test:google-native": "node scripts/smoke-google-native.mjs",
     "test:qwen-draw": "node scripts/smoke-qwen-draw.mjs",
+    "test:imagineart": "node scripts/smoke-imagineart.mjs",
     "test:components": "pnpm build && node scripts/smoke-components.mjs",
     "test:video": "node scripts/smoke-video.mjs",
     "test:director": "node scripts/smoke-video-director.mjs",

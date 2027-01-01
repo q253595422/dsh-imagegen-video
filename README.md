@@ -23,19 +23,10 @@
 
 | 赞助商 | 简介与接入地址 |
 | :---: | --- |
-| <a href="https://api.closeai.hk/"><img src="docs/images/sponsor-yeazi.png" width="170" alt="椰子API" /></a> | **[椰子API](https://api.closeai.hk/)** — OpenAI 兼容的多模型网关。一个 API Key 同时覆盖 GPT Image 与 Gemini 图像模型，不必分别注册各家；在插件里就是一个普通渠道，不需要改代码。<br><br>`https://api.closeai.hk/v1` · Bearer API Key |
-| <a href="https://api.metajing.cn/"><img src="docs/images/sponsor-metajing.png" width="170" alt="清衍 API" /></a> | **[清衍 API](https://api.metajing.cn/)** — 面向国内开发者的 AI API 中转站，站点自述支持 Claude、GPT、Gemini 等模型。<br><br>`https://api.metajing.cn/v1` · `Authorization: Bearer <key>` |
-| <a href="https://github.com/ChisaAlter/WhaleIsle"><img src="docs/images/sponsor-whaleisle.png" width="170" alt="鲸屿 Whale Isle" /></a> | **[鲸屿 Whale Isle](https://github.com/ChisaAlter/WhaleIsle)** — 基于 DeepSeek Harness 的开源社区桌面客户端：AI 对话、终端与 Git、模型与 MCP 接入、主题壁纸与桌宠、用量统计，装好即可把本插件跑在桌面上。<br><br>Windows x64 · macOS Apple Silicon · MIT |
-| <a href="https://github.com/jev-chat/jev-chat-jarvis"><img src="docs/images/sponsor-jevchat.png" width="170" alt="jev-chat" /></a> | **[jev-chat](https://github.com/jev-chat/jev-chat-jarvis)** — 聊天辅助决策工具：回复前先读懂对方意图与当下风险，再给出可一键填入的草稿，发不发由你。Android · Windows · macOS · iOS，MIT。<br><br>官网 `chatjevs.com` |
-| <a href="https://mrday.one/"><img src="docs/images/sponsor-mrdayone.png" width="170" alt="Mr. Day One" /></a> | **[Mr. Day One](https://mrday.one/)** — AI 原生编辑器，把仓库、终端和诊断信息接进同一条智能体回路：改代码、跑测试、读报错、再复审结果。<br><br>`https://mrday.one` |
-| <a href="https://harnesscatalog.com/"><img src="docs/images/sponsor-harnesscatalog.png" width="170" alt="Harness Catalog" /></a> | **[Harness Catalog](https://harnesscatalog.com/)** — DeepSeek Harness 插件目录：逐个评测、给出真实安装命令，并说明什么场景该用它。本项目已收录其中。<br><br>[dsh-imagegen-video 条目](https://harnesscatalog.com/plugins/dsh-imagegen-video/) |
-| <a href="http://82.157.4.13/"><img src="docs/images/sponsor-leon.png" width="170" alt="莱昂 LEON" /></a> | **[莱昂 LEON](http://82.157.4.13/)** — AI 电商操盘手 × GEO 顾问：把电商一线经验蒸馏成可审计的方法论与 AI 工作流，提供 GEO 品牌托管、电商方法论体系搭建与多智能体工作流定制。<br><br>点击名称或徽章访问站点 |
+| <a href="https://ttuan.top/"><img src="docs/images/sponsor-tuantuan.png" width="170" alt="团团 Tuantuan" /></a> | **[团团 Tuantuan](https://ttuan.top/)** — 一站式影视与漫剧 AI 创作智能体工作台，覆盖剧本创作、角色资产、无限画布、视效工作流与智能成片（与本项目同一团队出品）。<br><br>[进入站点](https://ttuan.top/) |
 
-> **以上是赞助位，不是中立推荐。** 七项均由第三方独立维护：两家 API 网关的
-> 可用模型、价格、限流与稳定性，桌面客户端、移动应用与编辑器的兼容性、稳定性
-> 及其使用条款，顾问站点的服务内容与交付承诺，以及插件目录的收录与评价，均以
-> 各自站点公告为准，本项目不做担保。配置网关后密钥会发送给对应服务，请按需
-> 自行评估；不要用它们处理你不愿意交给第三方的内容。
+> **以上是赞助位，不是中立推荐。** 团团由本项目同一团队运营，其功能、可用模型、
+> 价格、限流与稳定性均以站点公告为准。
 
 <a id="quick-start"></a>
 ## 快速开始
@@ -266,6 +257,7 @@ dsh plugin --profile web add ./q253595422-dsh-imagegen-video-X.Y.Z.tgz
 | Nbility MiniMax-H3 | `MiniMax-H3` | 提交 `POST /v1/videos`，轮询 `GET /v1/videos/{id}`，结果取 `url`；固定 `768P`、1–15 秒。参考图必须是公网 HTTPS 地址，宿主会先把本地帧上传到 `POST /v1/media/uploads`（1 小时有效），再以 `content` 数组里的 `first_frame` / `last_frame` / `reference_image` 角色提交；参考图最多 9 张。预置渠道 **Nbility · MiniMax-H3**，API 地址 `https://api.nbility.ai/v1`。 |
 | xAI Grok | `grok-imagine-video-1.5`、`grok-imagine-video-1.5-lite` | 提交 `POST /videos/generations`（注意不是 `/videos`），轮询 `GET /videos/{id}`，取 `video.url` 与 `video.duration`。 |
 | snapgen.ai | `grok-1.5-lite`、`grok-video`、`grok-lower`、`muse-ai-video`、`vela-ai-video` | 非 OpenAI 兼容：`multipart` 提交 + 反爬守卫头 `x-guard-id`，返回历史 `uuid` 而不是任务 id，`GET /history/{uuid}` 用**数字状态** 1 生成中 / 2 完成 / 3 失败，成片在 `generated_video[0].video_url`（预签名，未鉴权即可下载）。每次提交要一枚一次性 Cloudflare Turnstile token，由本机 CDP Chrome 现场换取。详见下文。 |
+| ImagineArt Seedance | `seedance-2.5`（带帧图自动切 `seedance-2.5-frames`） | ImagineArt 官方异步协议：提交 `POST /video/generate`（`{ model, input }` 信封），轮询 `GET /generations/{id}/status`，成片在 `data.videos[0].url`。注意版本是**点分**的（`seedance-2.5`），与火山方舟的横线分 id（`doubao-seedance-2-0-…`）是两套协议，插件按这个区别分派。帧图必须是公网 HTTPS 地址，本地帧会先上传到素材接口；支持文生视频、图生视频与首尾帧，多参考图模式未接入。预置渠道 **ImagineArt 官方**，API 地址 `https://api.imagine.art/v1`。 |
 | 通用视频 | 其他视频模型 id | 按 OpenAI 兼容视频端点尽力适配；未识别的协议族会明确报错，不会静默发出错误请求。 |
 
 - **生成模式**：文生视频、图生视频（单张参考图）、首尾帧（首帧+尾帧插值）、参考图（多张风格/主体参考）；不同模型支持的模式不同，面板只会给出该模型支持的选项。
@@ -369,12 +361,14 @@ dsh plugin --profile web add ./q253595422-dsh-imagegen-video-X.Y.Z.tgz
 
 在「设置 → 生图 / 生视频」添加模型服务，填写 API 地址与密钥，再分别选择图像模型和视频模型。可配置多个服务商，并分别设置默认图像模型、默认视频模型和可选的提示词增强聊天模型；同一个服务商下，两套模型列表互不影响。
 
-支持 OpenAI 兼容的 Images API / Chat Completions，以及 xAI Grok、Google Nano Banana、Seedream、Agnes、Qwen-Image、GLM-Image、MiniMax 等预置渠道；也可手动添加兼容模型。
+支持 OpenAI 兼容的 Images API / Chat Completions，以及 xAI Grok、Google Nano Banana、Seedream、Agnes、Qwen-Image、GLM-Image、MiniMax、ImagineArt 等预置渠道；也可手动添加兼容模型。
 
 **Agnes 图像（`agnes-image-*`）** 与别的渠道有两处不同：
 
 - **端点是统一的**：文生图和图生图都走 `POST {apiUrl}/images/generations`。Agnes 没有 `/images/edits`，按 OpenAI 编辑协议发过去会被网关回 `503 no available server`；编辑请求把参考图放进 `extra_body.image`（公共 URL 或 `data:` URI，可多张），输出格式也写在 `extra_body.response_format` 里（顶层的 `response_format` 会被判为错误）。
 - **尺寸是档位 + 比例**：`size` 用 `1K` / `2K` / `3K` / `4K`，比例用 `ratio`（`1:1`、`3:4`、`4:3`、`16:9`、`9:16`、`2:3`、`3:2`、`21:9`）。插件把面板的清晰度档映射成 `size`、把画幅映射成 `ratio`，并且**不发** OpenAI 的 `quality`——Agnes 会直接 400（`quality is not supported by text image queue`）。
+
+**ImagineArt 图像（`imagineart-*`）** 走官方异步协议，不是 OpenAI 兼容接口：提交 `POST {apiUrl}/image/generate`（`{ model, input }` 信封，只发模型声明过的字段，多一个字段就是 400），再轮询 `GET {apiUrl}/generations/{id}/status` 取 `data.images[0].url`。图生图是独立模型 `imagineart-2.0-edit`——在面板里选 `imagineart-2.0` 做图生图时插件会自动切换，参考图最多 3 张，本地图会先上传到素材接口换成公网地址再发送。提示词上限 2000 字符，比例按模型文档校验（1.5 系列没有 21:9）。
 
 <details>
 <summary><b>接口与渠道补充说明</b></summary>
@@ -383,6 +377,7 @@ dsh plugin --profile web add ./q253595422-dsh-imagegen-video-X.Y.Z.tgz
 - One-API、New API、LiteLLM 等只暴露 `/chat/completions` 的网关，可填写完整接口地址并选择对应模型。
 - 千问生图 API（自建 ComfyUI HTTP 封装）：协议选「千问生图 API」，填服务根地址（如 `http://127.0.0.1:8787`）与 API Key。插件调用 `GET /api/models` 检测模型，`POST /api/draw` 提交异步任务并轮询 `GET /api/jobs/{id}`，再从 `/api/images/…` 拉回结果；图生图先 `POST /api/upload` 逐张上传参考图（最多 5 张），单张用 `image_id`、多张用 `image_ids` 提交；服务端若关闭鉴权（首页显示「无需鉴权」），渠道密钥可以留空。
 - API 密钥保存在 DSH 宿主设置中；未被自动识别的兼容模型可手动添加。
+- **Google 订阅登录（实验性）**：需要自行提供 OAuth 凭据，在启动 DSH 的环境里设置 `ANTIGRAVITY_CLIENT_ID` 和 `ANTIGRAVITY_CLIENT_SECRET` 两个环境变量后重启；没有设置时登录会直接报错「Google 实验订阅需要设置 ANTIGRAVITY_CLIENT_ID 和 ANTIGRAVITY_CLIENT_SECRET 环境变量」。插件不内置这两个值，也不会从本机其他应用里提取凭据。请求并非官方客户端发出，无法保证不被上游判定为非官方客户端，存在账号被限制的风险，请自行评估后使用。
 - 不同服务商的图生图、尺寸与返回格式可能不同，请确认所选模型实际支持的能力。
 
 </details>
@@ -406,13 +401,13 @@ dsh plugin --profile web add ./q253595422-dsh-imagegen-video-X.Y.Z.tgz
 <a id="community"></a>
 ## 交流群
 
-微信群「龙虾吹水🦞群」：使用问题、版本更新与画布玩法都可以在群里聊。
+微信群「团团喷水群3群」：使用问题、版本更新与画布玩法都可以在群里聊。
 
 <div align="center">
-  <img src="docs/images/wechat-group-qr.png" alt="微信群「龙虾吹水🦞群」的加群二维码" width="360" />
+  <img src="docs/images/wechat-group-qr.png" alt="微信群「团团喷水群3群」的加群二维码" width="360" />
 </div>
 
-> 二维码 7 天内有效（2026 年 12 月 13 日前）。过期或人数已满时，请改到
+> 二维码 7 天内有效（2026 年 12 月 25 日前）。过期或人数已满时，请改到
 > [Issues](https://github.com/q253595422/dsh-imagegen-video/issues) 提问题，
 > 并提醒维护者换一张新码。安全敏感的问题不要发在群里，也不要贴 API 密钥。
 

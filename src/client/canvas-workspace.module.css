@@ -556,10 +556,20 @@
 }
 
 /* react-flow 受控视图容器：填满 viewport，react-flow 自带 viewport transform。
-   节点/边由 react-flow 渲染；技能运行卡与标注引线仍走 .world 覆盖层。 */
+   节点/边由 react-flow 渲染；技能运行卡与标注引线仍走 .world 覆盖层。
+   xyflow v13 默认在 `.react-flow` 设 `color-scheme: light dark` 与
+   `--xy-background-color-default: light-dark(transparent, #141414)`，会在系统暗色
+   下铺一层不透明 `#141414` 盖住底层的 `.grid`（即使 DSH 宿主处于浅色主题）。
+   在 `.flowRoot` 显式置透明并让 `.react-flow` 继承宿主 `color-scheme`，保证背景
+   与滚动条/表单控件只跟随 DSH `body[data-ds-dark-theme]`，不泄漏系统主题。 */
 .flowRoot {
   position: absolute;
   inset: 0;
+  --xy-background-color: transparent;
+}
+
+.flowRoot :global(.react-flow) {
+  color-scheme: inherit;
 }
 
 .marquee {
